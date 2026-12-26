@@ -1,0 +1,1332 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4D Modeler — редактор nD-геометрии (3D–12D)</title>
+<style>
+  :root{
+    --bg:#070b14; --panel:#0e1526; --panel2:#0a1120; --line:#1d2942; --line2:#2a3b5c;
+    --text:#e8eefc; --muted:#8fa0c4; --cyan:#5eead4; --amber:#fbbf24; --violet:#c4b5fd;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--text);overflow:hidden;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+    font-size:13.5px;line-height:1.4;-webkit-font-smoothing:antialiased;
+  }
+  #app{height:100vh;display:flex;flex-direction:column;min-width:0}
+  button,input,select{font:inherit;color:var(--text)}
+  button{cursor:pointer}
+  button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
+
+  .topbar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#0b1220;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .brand{font-weight:800;font-size:16px;letter-spacing:.01em;margin:0 6px 0 0;white-space:nowrap}
+  .brand span{color:var(--cyan);font-weight:600}
+  .topnote{font-size:11.5px;color:var(--muted);white-space:nowrap}
+  .spacer{flex:1}
+  .tb{background:transparent;border:1px solid var(--line);color:#c9d6f0;padding:5px 11px;border-radius:8px;font-size:12.5px;transition:background .15s,border-color .15s}
+  .tb:hover{background:rgba(94,234,212,.08);border-color:var(--line2)}
+
+  .workspace{flex:1;display:grid;grid-template-columns:240px minmax(0,1fr) 320px;min-height:0}
+  .panel{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:12px 12px 18px;min-width:0}
+  .panel.right{border-right:0;border-left:1px solid var(--line)}
+  .sec-title{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:0 0 8px}
+  .block{margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+  .block:last-child{border-bottom:0;margin-bottom:0;padding-bottom:0}
+  .count{font-size:10.5px;letter-spacing:.02em;text-transform:none;color:var(--muted);font-weight:500}
+
+  .obj-list{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:3px}
+  .obj-row{display:flex;align-items:center;gap:6px;padding:5px 6px;border-radius:7px;border:1px solid transparent;cursor:pointer;min-width:0}
+  .obj-row:hover{background:rgba(94,234,212,.06)}
+  .obj-row.selected{background:rgba(94,234,212,.12);border-color:rgba(94,234,212,.35)}
+  .obj-vis{width:14px;height:14px;accent-color:var(--cyan);flex:none;cursor:pointer}
+  .obj-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .obj-badge{font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:1px 4px;flex:none}
+  .obj-del{border:0;background:transparent;color:var(--muted);width:20px;height:20px;border-radius:5px;font-size:15px;line-height:1;flex:none}
+  .obj-del:hover{color:#fca5a5;background:rgba(248,113,113,.12)}
+  .obj-list .empty{color:var(--muted);font-size:12px;padding:4px 2px}
+
+  .add-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:14px}
+  .add{background:var(--panel2);border:1px solid var(--line);color:#c9d6f0;padding:6px 6px;border-radius:7px;font-size:12px;text-align:left;transition:background .15s,border-color .15s,color .15s}
+  .add:hover{background:rgba(94,234,212,.08);border-color:rgba(94,234,212,.4);color:var(--text)}
+  .gen-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+  .gen-row label{font-size:11.5px;color:var(--muted)}
+  .gen-row input{width:66px;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:4px 6px;font-size:12.5px;text-align:center}
+
+  .viewport{position:relative;min-width:0;min-height:0;background:#070b14;overflow:hidden;user-select:none}
+  .viewport canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+  .viewport canvas:active{cursor:grabbing}
+  .hud-tl{position:absolute;left:14px;top:12px;display:flex;flex-direction:column;gap:3px;pointer-events:none}
+  .hud-mode{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--cyan);font-weight:700}
+  .hud-hint{font-size:11.5px;color:var(--muted)}
+
+  .field{margin-bottom:8px}
+  .field>label{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-bottom:3px}
+  .field input[type=text],.field input[type=number],.field select{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:5px 7px;font-size:12.5px}
+  .field input[type=range]{width:100%;accent-color:var(--cyan);height:18px;margin:0}
+  .check{display:flex;align-items:center;gap:7px;font-size:12.5px;color:#c9d6f0;margin:4px 0;cursor:pointer}
+  .check input{width:14px;height:14px;accent-color:var(--cyan)}
+  .row-title{font-size:11.5px;color:var(--muted);margin:2px 0 4px}
+  .row4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:8px}
+  .row4 label{display:flex;flex-direction:column;gap:2px;font-size:10.5px;color:var(--muted);min-width:0}
+  .row4 input{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px 5px;font-size:12px;min-width:0}
+  .row4 input:disabled{opacity:.45}
+  input[type=number]::-webkit-inner-spin-button{opacity:.35}
+
+  .angle-row{display:grid;grid-template-columns:32px minmax(0,1fr) 44px;align-items:center;gap:8px;margin-bottom:3px}
+  .angle-row .pl{font-size:11.5px;color:var(--muted);font-weight:600;letter-spacing:.04em}
+  .angle-row input{width:100%;accent-color:var(--cyan);height:18px;margin:0}
+  .angle-row output{font-size:11.5px;color:#c9d6f0;text-align:right;font-variant-numeric:tabular-nums}
+  #angleRows{max-height:250px;overflow-y:auto;padding-right:4px;margin-bottom:6px}
+
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .btn{width:100%;padding:7px 9px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:12.5px;transition:background .15s}
+  .btn:hover{background:rgba(94,234,212,.08)}
+  .btn[aria-pressed="true"]{background:rgba(94,234,212,.16);box-shadow:inset 0 0 0 1px rgba(94,234,212,.45)}
+  .mini{border:1px solid var(--line);background:transparent;color:var(--muted);font-size:10.5px;padding:2px 7px;border-radius:6px;letter-spacing:.02em;text-transform:none;font-weight:500}
+  .mini:hover{color:var(--text);border-color:var(--line2)}
+  .muted{color:var(--muted);font-size:12px;line-height:1.4}
+  .edit-box{margin-top:8px;padding:9px;border:1px solid var(--line);border-radius:9px;background:rgba(10,17,32,.6)}
+
+  @media (max-width:1000px){
+    body{overflow:auto}
+    #app{height:auto;min-height:100vh}
+    .workspace{display:flex;flex-direction:column}
+    .viewport{order:-1;height:62vh;min-height:320px}
+    .panel{border:0;border-top:1px solid var(--line);overflow:visible}
+    .panel.right{border-left:0}
+    .hud-hint{display:none}
+    .topnote{white-space:normal}
+    #angleRows{max-height:none}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <h1 class="brand">4D <span>Modeler</span></h1>
+    <span class="topnote">nD-редактор: 3D, 4D, 5D…12D в одной сцене — размерность задаётся при добавлении фигуры</span>
+    <div class="spacer"></div>
+    <button type="button" class="tb" id="fitView" title="Показать всю сцену">Показать всё</button>
+    <button type="button" class="tb" id="resetView" title="Сбросить вращение, масштаб и панораму">Сбросить вид</button>
+    <button type="button" class="tb" id="exportPng" title="Снимок вьюпорта">PNG</button>
+    <button type="button" class="tb" id="exportObj" title="Экспорт 3D-проекции сцены">OBJ</button>
+    <button type="button" class="tb" id="saveScene" title="Сохранить сцену в JSON">Сохранить</button>
+    <button type="button" class="tb" id="openScene" title="Открыть сцену из JSON">Открыть</button>
+    <input type="file" id="fileInput" accept=".json,application/json" aria-label="Файл сцены JSON" hidden>
+  </header>
+
+  <div class="workspace">
+    <aside class="panel left" aria-label="Сцена и примитивы">
+      <div class="sec-title">Сцена <span class="count" id="objCount">Объектов: 0</span></div>
+      <ul class="obj-list" id="objList"></ul>
+
+      <div class="sec-title">Добавить 4D</div>
+      <div class="add-grid">
+        <button type="button" class="add" id="add-tesseract">Тессеракт</button>
+        <button type="button" class="add" id="add-simplex5">5-ячейка</button>
+        <button type="button" class="add" id="add-orthoplex16">16-ячейка</button>
+        <button type="button" class="add" id="add-cell24">24-ячейка</button>
+      </div>
+
+      <div class="sec-title">Добавить 3D</div>
+      <div class="add-grid">
+        <button type="button" class="add" id="add-cube">Куб</button>
+        <button type="button" class="add" id="add-tetra">Тетраэдр</button>
+        <button type="button" class="add" id="add-octa">Октаэдр</button>
+        <button type="button" class="add" id="add-icosa">Икосаэдр</button>
+      </div>
+
+      <div class="sec-title">Гиперфигуры nD</div>
+      <div class="gen-row">
+        <label for="genDim">Размерность n (3–12)</label>
+        <input type="number" id="genDim" min="3" max="12" step="1" value="5">
+      </div>
+      <div class="add-grid">
+        <button type="button" class="add" id="add-hypercube">Гиперкуб nD</button>
+        <button type="button" class="add" id="add-simplexND">Симплекс nD</button>
+        <button type="button" class="add" id="add-orthoplexND">Ортоплекс nD</button>
+      </div>
+      <p class="muted">Гиперкуб nD — 2<sup>n</sup> вершин, симплекс — n+1, ортоплекс — 2n. Осей сцены столько, сколько измерений у самой старшей фигуры; 3D- и 4D-фигуры тоже можно вращать в плоскостях с новыми осями.</p>
+    </aside>
+
+    <main class="viewport" id="viewport">
+      <canvas id="view" aria-label="nD-вьюпорт: проекция сцены"></canvas>
+      <div class="hud-tl">
+        <span class="hud-mode" id="hudMode">Пространство 4D</span>
+        <span class="hud-hint" id="hudHint">ЛКМ — вращение (XW / YW) · ПКМ — панорама · колесо — масштаб</span>
+      </div>
+    </main>
+
+    <aside class="panel right" aria-label="Свойства и настройки вида">
+      <section class="block">
+        <div class="sec-title">Объект</div>
+        <div id="propsEmpty" class="muted">Объект не выбран. Добавьте фигуру слева.</div>
+        <div id="propsBody" hidden>
+          <div class="field"><label for="propName">Имя</label><input type="text" id="propName" autocomplete="off"></div>
+          <div class="field"><label for="propColor">Цвет</label><select id="propColor"></select></div>
+          <div class="row-title">Позиция в пространстве</div>
+          <div class="row4" id="posFields"></div>
+          <div class="field"><label for="propScale">Масштаб</label><input type="number" id="propScale" step="0.1" min="0.1" value="1"></div>
+          <button type="button" class="btn" id="editToggle" aria-pressed="false" aria-expanded="false">Редактировать вершины</button>
+          <div class="edit-box" id="editPanel" hidden>
+            <div class="muted" id="vertInfo">Щёлкните по вершине во вьюпорте.</div>
+            <div class="row4" id="vertFields" style="margin-top:8px;margin-bottom:0"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="block">
+        <div class="sec-title">Вращение <button type="button" class="mini" id="resetAngles">сброс</button></div>
+        <div id="angleRows"></div>
+        <div class="field" style="margin-top:8px"><label for="autoPlane">Автовращение</label><select id="autoPlane"></select></div>
+        <div class="field"><label for="autoSpeed">Скорость <span id="valAutoSpeed">20°/с</span></label><input type="range" id="autoSpeed" min="0" max="120" step="5" value="20"></div>
+        <div class="two">
+          <div class="field" style="margin-bottom:0"><label for="dragH">Мышь вбок</label><select id="dragH"></select></div>
+          <div class="field" style="margin-bottom:0"><label for="dragV">Мышь вверх</label><select id="dragV"></select></div>
+        </div>
+      </section>
+
+      <section class="block">
+        <div class="sec-title">Проекция</div>
+        <label class="check"><input type="checkbox" id="perspN" checked> Перспектива nD→3D</label>
+        <div class="field"><label for="dN">Дистанция nD <span id="valDN">4.2</span></label><input type="range" id="dN" min="2.5" max="30" step="0.1" value="4.2"></div>
+        <label class="check"><input type="checkbox" id="persp3" checked> Перспектива 3D→2D</label>
+        <div class="field" style="margin-bottom:0"><label for="d3">Дистанция 3D <span id="valD3">6.5</span></label><input type="range" id="d3" min="3" max="14" step="0.1" value="6.5"></div>
+      </section>
+
+      <section class="block">
+        <div class="sec-title">Отображение</div>
+        <label class="check"><input type="checkbox" id="showFaces"> Грани</label>
+        <label class="check"><input type="checkbox" id="showVerts" checked> Вершины</label>
+        <label class="check"><input type="checkbox" id="showAxes" checked> Оси координат</label>
+        <label class="check"><input type="checkbox" id="showGrid" checked> Сетка</label>
+      </section>
+
+      <section class="block">
+        <div class="sec-title">Подсказки</div>
+        <p class="muted">ЛКМ по вьюпорту — вращение в двух выбранных плоскостях, ПКМ — панорама, колесо — масштаб. В режиме редактирования клик по вершине выбирает её, координаты меняются в полях выше. Delete удаляет выбранный объект, Esc выходит из редактирования. Для 8D+ проекция строится последовательно: nD→(n−1)D→…→3D→2D.</p>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---------- утилиты ----------
+  var MAXD = 12;
+  var AXES = ['X', 'Y', 'Z', 'W', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+  var AXIS_COLORS = ['#f87171', '#86efac', '#60a5fa', '#c4b5fd', '#f9a8d4', '#fdba74', '#a5b4fc', '#5eead4', '#fde68a', '#93c5fd', '#f0abfc', '#bef264'];
+
+  function zeros() { var a = new Array(MAXD); for (var i = 0; i < MAXD; i++) a[i] = 0; return a; }
+  function padN(v) { var o = v.slice(); while (o.length < MAXD) o.push(0); return o; }
+  function hexA(hex, a) {
+    var n = parseInt(hex.slice(1), 16);
+    return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+  function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
+  function wrapDeg(a) { return ((a + 180) % 360 + 360) % 360 - 180; }
+  function fmt(v) { var r = Math.round(v * 100) / 100; return String(Object.is(r, -0) ? 0 : r); }
+  function num(s) { var n = parseFloat(String(s).replace(',', '.')); return isFinite(n) ? n : 0; }
+  function $(id) { return document.getElementById(id); }
+  function dist2(a, b) {
+    var s = 0;
+    for (var i = 0; i < MAXD; i++) { var d = a[i] - b[i]; s += d * d; }
+    return s;
+  }
+  function cliqueFaces(n, adj) {
+    var faces = [];
+    for (var i = 0; i < n; i++) {
+      for (var j = i + 1; j < n; j++) {
+        if (!adj[i].has(j)) continue;
+        for (var k = j + 1; k < n; k++) {
+          if (adj[i].has(k) && adj[j].has(k)) faces.push([i, j, k]);
+        }
+      }
+    }
+    return faces;
+  }
+
+  // ---------- примитивы (n-мерные) ----------
+  function makeHypercube(n) {
+    var count = 1 << n;
+    var verts = [];
+    for (var idx = 0; idx < count; idx++) {
+      var v = zeros();
+      for (var b = 0; b < n; b++) v[b] = ((idx >> b) & 1) ? 1 : -1;
+      verts.push(v);
+    }
+    var edges = [];
+    for (var i = 0; i < count; i++) {
+      for (var b2 = 0; b2 < n; b2++) {
+        if (((i >> b2) & 1) === 0) edges.push([i, i | (1 << b2)]);
+      }
+    }
+    var faces = [];
+    var faceCount = n >= 2 ? (n * (n - 1) / 2) * Math.pow(2, n - 2) : 0;
+    if (n >= 2 && faceCount <= 2048) {
+      for (var a = 0; a < n; a++) {
+        for (var bx = a + 1; bx < n; bx++) {
+          var others = [];
+          for (var k = 0; k < n; k++) if (k !== a && k !== bx) others.push(k);
+          var combos = 1 << others.length;
+          for (var mask = 0; mask < combos; mask++) {
+            var f = [];
+            for (var sa = 0; sa < 2; sa++) {
+              for (var sb = 0; sb < 2; sb++) {
+                var key = (sa << a) | (sb << bx);
+                for (var t = 0; t < others.length; t++) if ((mask >> t) & 1) key |= (1 << others[t]);
+                f.push(key);
+              }
+            }
+            faces.push(f);
+          }
+        }
+      }
+    }
+    return { verts: verts, edges: edges, faces: faces };
+  }
+
+  function makeSimplex(n) {
+    // n-симплекс: n+1 вершина в R^(n+1), спроецированные на гиперплоскость
+    var m = n + 1;
+    var c = [];
+    for (var i = 0; i < m; i++) {
+      var v = new Array(m);
+      for (var k = 0; k < m; k++) v[k] = (k === i ? 1 : 0) - 1 / m;
+      c.push(v);
+    }
+    var basis = [];
+    for (var b = 0; b < n; b++) {
+      var w = c[b].slice();
+      for (var t = 0; t < basis.length; t++) {
+        var dot = 0;
+        for (var k2 = 0; k2 < m; k2++) dot += w[k2] * basis[t][k2];
+        for (var k3 = 0; k3 < m; k3++) w[k3] -= basis[t][k3] * dot;
+      }
+      var len = 0;
+      for (var k4 = 0; k4 < m; k4++) len += w[k4] * w[k4];
+      len = Math.sqrt(len);
+      for (var k5 = 0; k5 < m; k5++) w[k5] /= len;
+      basis.push(w);
+    }
+    var verts = c.map(function (cw) {
+      var out = zeros();
+      for (var b2 = 0; b2 < n; b2++) {
+        var s = 0;
+        for (var k6 = 0; k6 < m; k6++) s += cw[k6] * basis[b2][k6];
+        out[b2] = s;
+      }
+      return out;
+    });
+    var R = 0;
+    for (var i2 = 0; i2 < n; i2++) R += verts[0][i2] * verts[0][i2];
+    R = Math.sqrt(R);
+    var kk = 1.6 / R;
+    for (var vi = 0; vi < verts.length; vi++) for (var i3 = 0; i3 < n; i3++) verts[vi][i3] *= kk;
+    var edges = [], faces = [];
+    for (var a = 0; a < m; a++) for (var b3 = a + 1; b3 < m; b3++) edges.push([a, b3]);
+    for (var a2 = 0; a2 < m; a2++) for (var b4 = a2 + 1; b4 < m; b4++) for (var c2 = b4 + 1; c2 < m; c2++) faces.push([a2, b4, c2]);
+    return { verts: verts, edges: edges, faces: faces };
+  }
+
+  function makeOrthoplex(n) {
+    var verts = [];
+    for (var axis = 0; axis < n; axis++) {
+      for (var s = -1; s <= 1; s += 2) {
+        var v = zeros(); v[axis] = s; verts.push(v);
+      }
+    }
+    var adj = verts.map(function () { return new Set(); });
+    var edges = [];
+    for (var i = 0; i < verts.length; i++) {
+      for (var j = i + 1; j < verts.length; j++) {
+        if (Math.abs(dist2(verts[i], verts[j]) - 2) < 1e-9) { edges.push([i, j]); adj[i].add(j); adj[j].add(i); }
+      }
+    }
+    return { verts: verts, edges: edges, faces: cliqueFaces(verts.length, adj) };
+  }
+
+  function make24Cell() {
+    var verts = [];
+    for (var a = 0; a < 4; a++) {
+      for (var b = a + 1; b < 4; b++) {
+        for (var sa = -1; sa <= 1; sa += 2) {
+          for (var sb = -1; sb <= 1; sb += 2) {
+            var v = zeros(); v[a] = sa; v[b] = sb; verts.push(v);
+          }
+        }
+      }
+    }
+    var adj = verts.map(function () { return new Set(); });
+    var edges = [];
+    for (var i = 0; i < verts.length; i++) {
+      for (var j = i + 1; j < verts.length; j++) {
+        if (Math.abs(dist2(verts[i], verts[j]) - 2) < 1e-9) { edges.push([i, j]); adj[i].add(j); adj[j].add(i); }
+      }
+    }
+    return { verts: verts, edges: edges, faces: cliqueFaces(verts.length, adj) };
+  }
+
+  function makeIcosa() {
+    var phi = (1 + Math.sqrt(5)) / 2, raw = [];
+    [-1, 1].forEach(function (a) {
+      [-phi, phi].forEach(function (b) {
+        raw.push([0, a, b]); raw.push([a, b, 0]); raw.push([b, 0, a]);
+      });
+    });
+    var verts = raw.map(padN);
+    var adj = verts.map(function () { return new Set(); });
+    var edges = [];
+    for (var i = 0; i < verts.length; i++) {
+      for (var j = i + 1; j < verts.length; j++) {
+        if (dist2(verts[i], verts[j]) <= 4.0001) { edges.push([i, j]); adj[i].add(j); adj[j].add(i); }
+      }
+    }
+    return { verts: verts, edges: edges, faces: cliqueFaces(verts.length, adj) };
+  }
+
+  var PRESETS = {
+    tesseract: { name: 'Тессеракт', dim: 4, color: '#5eead4', make: function () { return makeHypercube(4); } },
+    simplex5: { name: '5-ячейка', dim: 4, color: '#a78bfa', make: function () { return makeSimplex(4); } },
+    orthoplex16: { name: '16-ячейка', dim: 4, color: '#fbbf24', make: function () { return makeOrthoplex(4); } },
+    cell24: { name: '24-ячейка', dim: 4, color: '#f472b6', make: make24Cell },
+    cube: { name: 'Куб', dim: 3, color: '#60a5fa', make: function () { return makeHypercube(3); } },
+    tetra: { name: 'Тетраэдр', dim: 3, color: '#86efac', make: function () { return makeSimplex(3); } },
+    octa: { name: 'Октаэдр', dim: 3, color: '#60a5fa', make: function () { return makeOrthoplex(3); } },
+    icosa: { name: 'Икосаэдр', dim: 3, color: '#fbbf24', make: makeIcosa }
+  };
+
+  var COLORS = [
+    { v: '#5eead4', n: 'Бирюзовый' }, { v: '#fbbf24', n: 'Янтарный' }, { v: '#a78bfa', n: 'Фиолетовый' },
+    { v: '#f472b6', n: 'Розовый' }, { v: '#86efac', n: 'Зелёный' }, { v: '#60a5fa', n: 'Синий' },
+    { v: '#f87171', n: 'Красный' }
+  ];
+
+  var BASE_SCALE = 0.15;
+
+  // ---------- состояние ----------
+  var state = {
+    angles: {},
+    zoom: 1, panX: 0, panY: 0,
+    dN: 4.2, d3: 6.5, perspN: true, persp3: true,
+    showFaces: false, showVerts: true, showAxes: true, showGrid: true,
+    autoPlane: 'none', autoSpeed: 20,
+    dragH: 'XW', dragV: 'YW',
+    objects: [], selectedId: null, nextId: 1,
+    editMode: false, selVertex: -1
+  };
+
+  function selectedObject() {
+    for (var i = 0; i < state.objects.length; i++) if (state.objects[i].id === state.selectedId) return state.objects[i];
+    return null;
+  }
+
+  function getD() {
+    var d = 3;
+    for (var i = 0; i < state.objects.length; i++) d = Math.max(d, state.objects[i].dim);
+    return Math.min(d, MAXD);
+  }
+
+  var DIM = 3;          // размерность сцены (макс. dim объектов)
+  var ROT_PLANES = [];  // текущие плоскости вращения [{key,i,j}]
+
+  function planesFor(d) {
+    var out = [];
+    for (var i = 0; i < d; i++) for (var j = i + 1; j < d; j++) out.push({ key: AXES[i] + AXES[j], i: i, j: j });
+    return out;
+  }
+
+  // ---------- canvas ----------
+  var viewport = $('viewport');
+  var canvas = $('view');
+  var ctx = canvas.getContext('2d');
+  var W = 0, H = 0, DPR = 1;
+  var CX = 0, CY = 0, SC = 1;
+
+  function resizeCanvas() {
+    var r = viewport.getBoundingClientRect();
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = Math.max(200, Math.round(r.width));
+    H = Math.max(160, Math.round(r.height));
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+  }
+  if (window.ResizeObserver) new ResizeObserver(function () { resizeCanvas(); draw(); }).observe(viewport);
+  window.addEventListener('resize', function () { resizeCanvas(); draw(); });
+
+  // ---------- математика ----------
+  function rotateN(p) {
+    var v = p.slice();
+    for (var n = 0; n < ROT_PLANES.length; n++) {
+      var pl = ROT_PLANES[n];
+      var a = (state.angles[pl.key] || 0) * Math.PI / 180;
+      if (!a) continue;
+      var c = Math.cos(a), s = Math.sin(a);
+      var vi = v[pl.i], vj = v[pl.j];
+      v[pl.i] = vi * c - vj * s;
+      v[pl.j] = vi * s + vj * c;
+    }
+    return v;
+  }
+
+  function stageDist() {
+    return state.dN * (1 + 0.45 * Math.max(0, DIM - 4));
+  }
+
+  // nD -> (n-1)D -> ... -> 3D
+  function project3(p) {
+    var v = rotateN(p);
+    var k = 1;
+    if (state.perspN) {
+      var dist = stageDist();
+      for (var d = DIM; d >= 4; d--) {
+        var w = v[d - 1];
+        var f = dist / Math.max(0.35, dist - w);
+        k *= f;
+        for (var i = 0; i < d - 1; i++) v[i] *= f;
+      }
+    }
+    return { x: v[0], y: v[1], z: v[2], k4: k };
+  }
+
+  function projectPoint(p4) {
+    var p3 = project3(p4);
+    var k3 = 1;
+    if (state.persp3) k3 = state.d3 / Math.max(0.35, state.d3 - p3.z);
+    return { x: CX + state.panX + p3.x * k3 * SC, y: CY + state.panY - p3.y * k3 * SC, k: p3.k4 * k3 };
+  }
+
+  function worldVertex(obj, v) {
+    var w = new Array(MAXD);
+    for (var i = 0; i < MAXD; i++) w[i] = v[i] * obj.scale + obj.pos[i];
+    return w;
+  }
+
+  // ---------- отрисовка ----------
+  function draw() {
+    if (!W || !H) return;
+    DIM = getD();
+    if (!ROT_PLANES.length || ROT_PLANES[ROT_PLANES.length - 1].i !== DIM - 1) ROT_PLANES = planesFor(DIM);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    var g = ctx.createRadialGradient(W * 0.5, H * 0.45, 0, W * 0.5, H * 0.45, Math.max(W, H) * 0.72);
+    g.addColorStop(0, '#111a2e');
+    g.addColorStop(1, '#070b14');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    CX = W / 2; CY = H / 2;
+    SC = Math.min(W, H) * BASE_SCALE * state.zoom;
+
+    // сетка
+    if (state.showGrid) {
+      ctx.strokeStyle = 'rgba(130,150,190,.15)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (var gi = -4; gi <= 4; gi++) {
+        var a1 = projectPoint([gi, 0, -4, 0, 0, 0, 0, 0, 0, 0, 0, 0]), b1 = projectPoint([gi, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        ctx.moveTo(a1.x, a1.y); ctx.lineTo(b1.x, b1.y);
+        var a2 = projectPoint([-4, 0, gi, 0, 0, 0, 0, 0, 0, 0, 0, 0]), b2 = projectPoint([4, 0, gi, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        ctx.moveTo(a2.x, a2.y); ctx.lineTo(b2.x, b2.y);
+      }
+      ctx.stroke();
+    }
+
+    // оси
+    if (state.showAxes) {
+      var o = projectPoint(zeros());
+      ctx.font = '12px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+      for (var ai = 0; ai < DIM; ai++) {
+        var tipVec = zeros(); tipVec[ai] = 1.9;
+        var tip = projectPoint(tipVec);
+        var col = AXIS_COLORS[ai % AXIS_COLORS.length];
+        ctx.strokeStyle = hexA(col, 0.55);
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash(ai >= 3 ? [5, 4] : []);
+        ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(tip.x, tip.y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = col;
+        ctx.fillText(AXES[ai], tip.x + 6, tip.y - 4);
+      }
+    }
+
+    // проекции объектов
+    var views = [];
+    for (var oi = 0; oi < state.objects.length; oi++) {
+      var obj = state.objects[oi];
+      if (!obj.visible) continue;
+      var pts = obj.verts.map(function (v) { return projectPoint(worldVertex(obj, v)); });
+      views.push({ obj: obj, pts: pts });
+    }
+
+    // грани
+    if (state.showFaces) {
+      var polys = [];
+      for (var vi = 0; vi < views.length; vi++) {
+        var vw = views[vi];
+        if (!vw.obj.faces || !vw.obj.faces.length) continue;
+        for (var fi = 0; fi < vw.obj.faces.length; fi++) {
+          var f = vw.obj.faces[fi];
+          var xy = [], ksum = 0, ok = true;
+          for (var fj = 0; fj < f.length; fj++) {
+            var p = vw.pts[f[fj]];
+            if (!p || !isFinite(p.x) || !isFinite(p.y)) { ok = false; break; }
+            xy.push(p); ksum += p.k;
+          }
+          if (!ok) continue;
+          var mx = 0, my = 0;
+          for (var q = 0; q < xy.length; q++) { mx += xy[q].x; my += xy[q].y; }
+          mx /= xy.length; my /= xy.length;
+          xy.sort(function (p1, p2) { return Math.atan2(p1.y - my, p1.x - mx) - Math.atan2(p2.y - my, p2.x - mx); });
+          polys.push({ obj: vw.obj, xy: xy, k: ksum / f.length });
+        }
+      }
+      polys.sort(function (p1, p2) { return p1.k - p2.k; });
+      for (var pi = 0; pi < polys.length; pi++) {
+        var poly = polys[pi];
+        ctx.beginPath();
+        ctx.moveTo(poly.xy[0].x, poly.xy[0].y);
+        for (var pj = 1; pj < poly.xy.length; pj++) ctx.lineTo(poly.xy[pj].x, poly.xy[pj].y);
+        ctx.closePath();
+        ctx.fillStyle = hexA(poly.obj.color, poly.obj.id === state.selectedId ? 0.16 : 0.09);
+        ctx.fill();
+      }
+    }
+
+    // рёбра
+    var edges = [];
+    for (var ei = 0; ei < views.length; ei++) {
+      var vwe = views[ei];
+      for (var e2 = 0; e2 < vwe.obj.edges.length; e2++) {
+        var ed = vwe.obj.edges[e2];
+        var A = vwe.pts[ed[0]], B = vwe.pts[ed[1]];
+        if (!A || !B || !isFinite(A.x) || !isFinite(B.x) || !isFinite(A.y) || !isFinite(B.y)) continue;
+        edges.push({ obj: vwe.obj, A: A, B: B, k: (A.k + B.k) / 2 });
+      }
+    }
+    edges.sort(function (p1, p2) { return p1.k - p2.k; });
+    var glow = edges.length <= 600;
+    ctx.lineCap = 'round';
+    for (var en = 0; en < edges.length; en++) {
+      var ee = edges[en];
+      var sel = ee.obj.id === state.selectedId;
+      var fade = clamp(0.32 + 0.45 * ee.k, 0.2, 1);
+      var alpha = Math.min(1, (sel ? 1 : 0.82) * fade);
+      ctx.strokeStyle = hexA(ee.obj.color, alpha);
+      ctx.lineWidth = sel ? 2.3 : 1.6;
+      if (sel && glow) { ctx.shadowColor = hexA(ee.obj.color, 0.6); ctx.shadowBlur = 8; }
+      else { ctx.shadowBlur = 0; }
+      ctx.beginPath(); ctx.moveTo(ee.A.x, ee.A.y); ctx.lineTo(ee.B.x, ee.B.y); ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+    ctx.setLineDash([]);
+
+    // вершины
+    if (state.showVerts || state.editMode) {
+      ctx.font = '11px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+      for (var vv = 0; vv < views.length; vv++) {
+        var vwv = views[vv];
+        var isSel = vwv.obj.id === state.selectedId;
+        var editing = state.editMode && isSel;
+        var drawDots = state.showVerts || editing;
+        if (!drawDots) continue;
+        var labels = editing && vwv.pts.length <= 128;
+        for (var pv = 0; pv < vwv.pts.length; pv++) {
+          var pt = vwv.pts[pv];
+          if (!isFinite(pt.x) || !isFinite(pt.y)) continue;
+          var isSelV = editing && pv === state.selVertex;
+          var r = isSelV ? 5.5 : (isSel ? 2.6 : (vwv.pts.length > 600 ? 1.4 : 1.9));
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+          ctx.fillStyle = isSelV ? '#fbbf24' : hexA(isSel ? '#ffffff' : vwv.obj.color, isSel ? 0.95 : 0.7);
+          ctx.fill();
+          if (isSelV) {
+            ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(pt.x, pt.y, r + 3, 0, Math.PI * 2); ctx.stroke();
+          }
+          if (labels) {
+            ctx.fillStyle = 'rgba(232,238,252,.75)';
+            ctx.fillText(String(pv + 1), pt.x + 6, pt.y - 6);
+          }
+        }
+      }
+    }
+  }
+
+  // ---------- подгонка вида ----------
+  function fitView() {
+    if (!W || !H) return;
+    DIM = getD();
+    ROT_PLANES = planesFor(DIM);
+    state.zoom = 1; state.panX = 0; state.panY = 0;
+    CX = W / 2; CY = H / 2;
+    SC = Math.min(W, H) * BASE_SCALE;
+    var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, any = false;
+    for (var i = 0; i < state.objects.length; i++) {
+      var obj = state.objects[i];
+      if (!obj.visible) continue;
+      for (var j = 0; j < obj.verts.length; j++) {
+        var p = projectPoint(worldVertex(obj, obj.verts[j]));
+        if (!isFinite(p.x) || !isFinite(p.y)) continue;
+        any = true;
+        if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+      }
+    }
+    if (any && maxX - minX > 1 && maxY - minY > 1) {
+      var z = Math.min((W * 0.82) / (maxX - minX), (H * 0.82) / (maxY - minY));
+      z = clamp(z, 0.03, 8);
+      state.zoom = z;
+      state.panX = -((minX + maxX) / 2 - CX) * z;
+      state.panY = -((minY + maxY) / 2 - CY) * z;
+    }
+    draw();
+  }
+
+  // ---------- интерфейс ----------
+  var el = {
+    objList: $('objList'), objCount: $('objCount'),
+    propsEmpty: $('propsEmpty'), propsBody: $('propsBody'),
+    propName: $('propName'), propColor: $('propColor'),
+    posFields: $('posFields'), propScale: $('propScale'),
+    editToggle: $('editToggle'), editPanel: $('editPanel'), vertInfo: $('vertInfo'),
+    vertFields: $('vertFields'),
+    hudMode: $('hudMode'), hudHint: $('hudHint'),
+    angleRows: $('angleRows'),
+    autoPlane: $('autoPlane'), autoSpeed: $('autoSpeed'), valAutoSpeed: $('valAutoSpeed'),
+    dragH: $('dragH'), dragV: $('dragV'),
+    perspN: $('perspN'), dN: $('dN'), valDN: $('valDN'),
+    persp3: $('persp3'), d3: $('d3'), valD3: $('valD3'),
+    showFaces: $('showFaces'), showVerts: $('showVerts'), showAxes: $('showAxes'), showGrid: $('showGrid'),
+    fileInput: $('fileInput'), genDim: $('genDim')
+  };
+
+  var angleInputs = {}, angleOutputs = {};
+
+  COLORS.forEach(function (c) {
+    var o = document.createElement('option');
+    o.value = c.v; o.textContent = c.n;
+    el.propColor.appendChild(o);
+  });
+
+  function fillSelect(select, items, current) {
+    select.innerHTML = '';
+    items.forEach(function (it) {
+      var o = document.createElement('option');
+      o.value = it.v; o.textContent = it.t;
+      select.appendChild(o);
+    });
+    if (current && items.some(function (it) { return it.v === current; })) select.value = current;
+  }
+
+  function rebuildAngleRows() {
+    el.angleRows.innerHTML = '';
+    angleInputs = {}; angleOutputs = {};
+    ROT_PLANES.forEach(function (pl) {
+      var row = document.createElement('div');
+      row.className = 'angle-row';
+      row.dataset.plane = pl.key;
+
+      var lab = document.createElement('span');
+      lab.className = 'pl'; lab.textContent = pl.key;
+
+      var inp = document.createElement('input');
+      inp.type = 'range'; inp.min = '-180'; inp.max = '180'; inp.step = '1';
+      inp.id = 'ang-' + pl.key;
+      inp.value = Math.round(state.angles[pl.key] || 0);
+      inp.setAttribute('aria-label', 'Угол вращения ' + pl.key);
+
+      var out = document.createElement('output');
+      out.id = 'out-' + pl.key;
+      out.textContent = Math.round(state.angles[pl.key] || 0) + '°';
+
+      inp.addEventListener('input', function () {
+        state.angles[pl.key] = parseFloat(inp.value) || 0;
+        out.textContent = Math.round(state.angles[pl.key]) + '°';
+        draw();
+      });
+
+      row.appendChild(lab); row.appendChild(inp); row.appendChild(out);
+      el.angleRows.appendChild(row);
+      angleInputs[pl.key] = inp;
+      angleOutputs[pl.key] = out;
+    });
+  }
+
+  function syncAngleSlider(key) {
+    var inp = angleInputs[key];
+    if (!inp) return;
+    var v = Math.round(state.angles[key] || 0);
+    inp.value = v;
+    angleOutputs[key].textContent = v + '°';
+  }
+
+  function updateHint() {
+    var h = 'ЛКМ — вращение (' + state.dragH + ' / ' + state.dragV + ') · ПКМ — панорама · колесо — масштаб';
+    if (state.editMode) h += ' · клик по вершине — выбрать';
+    el.hudHint.textContent = h;
+  }
+
+  // пересчёт размерности сцены и всего, что от неё зависит
+  function syncSceneDim() {
+    DIM = getD();
+    ROT_PLANES = planesFor(DIM);
+    var keys = ROT_PLANES.map(function (p) { return p.key; });
+    keys.forEach(function (k) { if (typeof state.angles[k] !== 'number') state.angles[k] = 0; });
+
+    rebuildAngleRows();
+
+    var items = keys.map(function (k) { return { v: k, t: k }; });
+    if (state.autoPlane !== 'none' && keys.indexOf(state.autoPlane) === -1) state.autoPlane = 'none';
+    if (keys.indexOf(state.dragH) === -1) state.dragH = (DIM >= 5 ? ('X' + AXES[DIM - 1]) : 'XW');
+    if (keys.indexOf(state.dragV) === -1) state.dragV = (DIM >= 5 ? ('Y' + AXES[DIM - 1]) : 'YW');
+    if (keys.length && keys.indexOf(state.dragH) === -1) state.dragH = keys[0];
+    if (keys.length && keys.indexOf(state.dragV) === -1) state.dragV = keys[0];
+    if (!keys.length) { state.dragH = 'XY'; state.dragV = 'XZ'; state.autoPlane = 'none'; }
+
+    fillSelect(el.autoPlane, [{ v: 'none', t: 'нет' }].concat(items), state.autoPlane);
+    fillSelect(el.dragH, items.length ? items : [{ v: state.dragH, t: state.dragH }], state.dragH);
+    fillSelect(el.dragV, items.length ? items : [{ v: state.dragV, t: state.dragV }], state.dragV);
+    el.autoPlane.value = state.autoPlane;
+    el.dragH.value = state.dragH;
+    el.dragV.value = state.dragV;
+
+    el.hudMode.textContent = 'Пространство ' + DIM + 'D';
+    updateHint();
+  }
+
+  function renderOutliner() {
+    el.objList.innerHTML = '';
+    if (!state.objects.length) {
+      var li0 = document.createElement('li');
+      li0.className = 'empty';
+      li0.textContent = 'Сцена пуста — добавьте примитив.';
+      el.objList.appendChild(li0);
+    }
+    for (var i = 0; i < state.objects.length; i++) {
+      var obj = state.objects[i];
+      var li = document.createElement('li');
+      li.className = 'obj-row' + (obj.id === state.selectedId ? ' selected' : '');
+      li.dataset.id = String(obj.id);
+
+      var cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.className = 'obj-vis'; cb.checked = obj.visible;
+      cb.setAttribute('aria-label', 'Видимость: ' + obj.name);
+
+      var nm = document.createElement('span');
+      nm.className = 'obj-name'; nm.textContent = obj.name;
+
+      var bd = document.createElement('span');
+      bd.className = 'obj-badge'; bd.textContent = obj.dim + 'D';
+
+      var del = document.createElement('button');
+      del.type = 'button'; del.className = 'obj-del'; del.textContent = '×';
+      del.setAttribute('aria-label', 'Удалить: ' + obj.name);
+
+      li.appendChild(cb); li.appendChild(nm); li.appendChild(bd); li.appendChild(del);
+      el.objList.appendChild(li);
+    }
+    el.objCount.textContent = 'Объектов: ' + state.objects.length;
+  }
+
+  function buildCoordFields(host, prefix, count, values, disabled) {
+    host.innerHTML = '';
+    for (var i = 0; i < count && i < MAXD; i++) {
+      var lab = document.createElement('label');
+      var sp = document.createElement('span');
+      sp.textContent = AXES[i];
+      var inp = document.createElement('input');
+      inp.type = 'number'; inp.step = '0.1';
+      inp.id = prefix + i;
+      inp.value = fmt(values && values[i] !== undefined ? values[i] : 0);
+      if (disabled) inp.disabled = true;
+      lab.appendChild(sp); lab.appendChild(inp);
+      host.appendChild(lab);
+    }
+  }
+
+  function syncProps() {
+    var obj = selectedObject();
+    if (!obj) {
+      el.propsEmpty.hidden = false;
+      el.propsBody.hidden = true;
+      return;
+    }
+    el.propsEmpty.hidden = true;
+    el.propsBody.hidden = false;
+    el.propName.value = obj.name;
+    el.propColor.value = obj.color;
+    el.propScale.value = fmt(obj.scale);
+    buildCoordFields(el.posFields, 'pos', DIM, obj.pos, false);
+  }
+
+  function syncEditUi() {
+    var obj = selectedObject();
+    var on = state.editMode && !!obj;
+    el.editToggle.disabled = !obj;
+    el.editToggle.setAttribute('aria-pressed', String(on));
+    el.editToggle.setAttribute('aria-expanded', String(on));
+    el.editToggle.textContent = on ? 'Завершить редактирование' : 'Редактировать вершины';
+    el.editPanel.hidden = !on;
+    if (on) {
+      var has = state.selVertex >= 0 && state.selVertex < obj.verts.length;
+      el.vertInfo.textContent = has
+        ? ('Вершина ' + (state.selVertex + 1) + ' из ' + obj.verts.length + ' · ' + obj.dim + 'D')
+        : ('Щёлкните по вершине во вьюпорте (всего ' + obj.verts.length + ').');
+      var v = has ? obj.verts[state.selVertex] : zeros();
+      buildCoordFields(el.vertFields, 'vf', obj.dim, v, !has);
+    }
+    updateHint();
+  }
+
+  // ---------- объекты ----------
+  function uniqueName(base) {
+    var names = state.objects.map(function (o) { return o.name; });
+    if (names.indexOf(base) === -1) return base;
+    var n = 1;
+    while (names.indexOf(base + '.' + String(n).padStart(3, '0')) !== -1) n++;
+    return base + '.' + String(n).padStart(3, '0');
+  }
+
+  function maxAbsX(obj) {
+    var m = 0;
+    for (var i = 0; i < obj.verts.length; i++) m = Math.max(m, Math.abs(obj.verts[i][0]));
+    return m * obj.scale;
+  }
+
+  function createObject(name, dim, color, geo) {
+    var oldD = DIM;
+    var obj = {
+      id: state.nextId++, name: uniqueName(name), dim: dim,
+      verts: geo.verts, edges: geo.edges, faces: geo.faces || [],
+      pos: zeros(), scale: 1, color: color, visible: true
+    };
+    // ставим новый объект правее уже существующих (по оси X)
+    var right = 0, any = false;
+    for (var i = 0; i < state.objects.length; i++) {
+      var o = state.objects[i];
+      var edge = o.pos[0] + maxAbsX(o);
+      if (!any || edge > right) { right = edge; any = true; }
+    }
+    obj.pos[0] = any ? right + maxAbsX(obj) + 0.8 : 0;
+    state.objects.push(obj);
+
+    var newD = getD();
+    if (newD > oldD && newD >= 5) {
+      state.dragH = 'X' + AXES[newD - 1];
+      state.dragV = 'Y' + AXES[newD - 1];
+    }
+    state.selectedId = obj.id;
+    state.editMode = false;
+    state.selVertex = -1;
+    DIM = newD;
+    ROT_PLANES = planesFor(newD);
+
+    syncSceneDim();
+    renderOutliner();
+    syncProps();
+    syncEditUi();
+    fitView();
+  }
+
+  function addPreset(key) {
+    var def = PRESETS[key];
+    if (!def) return;
+    createObject(def.name, def.dim, def.color, def.make());
+  }
+
+  function addND(kind) {
+    var n = clamp(Math.round(parseInt(el.genDim.value, 10) || 5), 3, MAXD);
+    el.genDim.value = n;
+    var geo, name, color;
+    if (kind === 'hypercube') { geo = makeHypercube(n); name = 'Гиперкуб ' + n + 'D'; color = '#5eead4'; }
+    else if (kind === 'simplex') { geo = makeSimplex(n); name = 'Симплекс ' + n + 'D'; color = '#a78bfa'; }
+    else { geo = makeOrthoplex(n); name = 'Ортоплекс ' + n + 'D'; color = '#fbbf24'; }
+    createObject(name, n, color, geo);
+  }
+
+  function selectObject(id) {
+    state.selectedId = id;
+    state.editMode = false;
+    state.selVertex = -1;
+    renderOutliner();
+    syncProps();
+    syncEditUi();
+    draw();
+  }
+
+  function deleteObject(id) {
+    state.objects = state.objects.filter(function (o) { return o.id !== id; });
+    if (state.selectedId === id) {
+      state.selectedId = state.objects.length ? state.objects[0].id : null;
+      state.editMode = false;
+      state.selVertex = -1;
+    }
+    syncSceneDim();
+    renderOutliner();
+    syncProps();
+    syncEditUi();
+    draw();
+  }
+
+  // ---------- взаимодействие с вьюпортом ----------
+  var drag = null;
+
+  function pickVertex(clientX, clientY) {
+    var obj = selectedObject();
+    if (!obj) return -1;
+    var r = canvas.getBoundingClientRect();
+    var mx = clientX - r.left, my = clientY - r.top;
+    var best = -1, bd = 16;
+    for (var i = 0; i < obj.verts.length; i++) {
+      var p = projectPoint(worldVertex(obj, obj.verts[i]));
+      var d = Math.hypot(p.x - mx, p.y - my);
+      if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+  }
+
+  canvas.addEventListener('pointerdown', function (e) {
+    if (e.button !== 0 && e.button !== 2) return;
+    drag = { mode: e.button === 2 ? 'pan' : 'rot', button: e.button, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false };
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    e.preventDefault();
+  });
+
+  canvas.addEventListener('pointermove', function (e) {
+    if (!drag) return;
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    drag.x = e.clientX; drag.y = e.clientY;
+    if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 4) drag.moved = true;
+    if (drag.mode === 'rot') {
+      state.angles[state.dragH] = wrapDeg((state.angles[state.dragH] || 0) + dx * 0.35);
+      state.angles[state.dragV] = wrapDeg((state.angles[state.dragV] || 0) + dy * 0.35);
+      syncAngleSlider(state.dragH);
+      syncAngleSlider(state.dragV);
+      draw();
+    } else if (drag.mode === 'pan') {
+      state.panX += dx; state.panY += dy;
+      draw();
+    }
+  });
+
+  function endDrag(e) {
+    if (!drag) return;
+    var d = drag;
+    drag = null;
+    try { canvas.releasePointerCapture(e.pointerId); } catch (err) {}
+    if (d.mode === 'rot' && !d.moved && state.editMode) {
+      var idx = pickVertex(e.clientX, e.clientY);
+      if (idx >= 0) {
+        state.selVertex = idx;
+        syncEditUi();
+        draw();
+      }
+    }
+  }
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', function () { drag = null; });
+  canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  canvas.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    state.zoom = clamp(state.zoom * Math.exp(-e.deltaY * 0.0012), 0.02, 12);
+    draw();
+  }, { passive: false });
+
+  // ---------- кнопки панелей ----------
+  Object.keys(PRESETS).forEach(function (key) {
+    $('add-' + key).addEventListener('click', function () { addPreset(key); });
+  });
+  $('add-hypercube').addEventListener('click', function () { addND('hypercube'); });
+  $('add-simplexND').addEventListener('click', function () { addND('simplex'); });
+  $('add-orthoplexND').addEventListener('click', function () { addND('orthoplex'); });
+
+  el.objList.addEventListener('click', function (e) {
+    var li = e.target.closest('.obj-row');
+    if (!li) return;
+    var id = Number(li.dataset.id);
+    if (e.target.classList.contains('obj-del')) { deleteObject(id); return; }
+    if (e.target.classList.contains('obj-vis')) return;
+    selectObject(id);
+  });
+  el.objList.addEventListener('change', function (e) {
+    if (!e.target.classList.contains('obj-vis')) return;
+    var li = e.target.closest('.obj-row');
+    if (!li) return;
+    var id = Number(li.dataset.id);
+    for (var i = 0; i < state.objects.length; i++) {
+      if (state.objects[i].id === id) { state.objects[i].visible = e.target.checked; break; }
+    }
+    draw();
+  });
+
+  el.propName.addEventListener('input', function () {
+    var obj = selectedObject(); if (!obj) return;
+    obj.name = el.propName.value || 'Объект';
+    renderOutliner();
+  });
+  el.propColor.addEventListener('change', function () {
+    var obj = selectedObject(); if (!obj) return;
+    obj.color = el.propColor.value;
+    renderOutliner();
+    draw();
+  });
+  el.posFields.addEventListener('input', function (e) {
+    var t = e.target;
+    if (!t || t.tagName !== 'INPUT') return;
+    var obj = selectedObject(); if (!obj) return;
+    var idx = Number(String(t.id).replace('pos', ''));
+    if (!(idx >= 0 && idx < MAXD)) return;
+    obj.pos[idx] = num(t.value);
+    draw();
+  });
+  el.propScale.addEventListener('input', function () {
+    var obj = selectedObject(); if (!obj) return;
+    obj.scale = clamp(num(el.propScale.value), 0.05, 50);
+    draw();
+  });
+
+  el.editToggle.addEventListener('click', function () {
+    var obj = selectedObject(); if (!obj) return;
+    state.editMode = !state.editMode;
+    state.selVertex = -1;
+    syncEditUi();
+    draw();
+  });
+
+  el.vertFields.addEventListener('input', function (e) {
+    var t = e.target;
+    if (!t || t.tagName !== 'INPUT') return;
+    var obj = selectedObject();
+    if (!obj || !state.editMode || state.selVertex < 0 || state.selVertex >= obj.verts.length) return;
+    var idx = Number(String(t.id).replace('vf', ''));
+    if (!(idx >= 0 && idx < obj.dim)) return;
+    obj.verts[state.selVertex][idx] = num(t.value);
+    draw();
+  });
+
+  $('resetAngles').addEventListener('click', function () {
+    ROT_PLANES.forEach(function (pl) { state.angles[pl.key] = 0; syncAngleSlider(pl.key); });
+    draw();
+  });
+
+  el.autoPlane.addEventListener('change', function () { state.autoPlane = el.autoPlane.value; });
+  el.autoSpeed.addEventListener('input', function () {
+    state.autoSpeed = parseFloat(el.autoSpeed.value) || 0;
+    el.valAutoSpeed.textContent = state.autoSpeed + '°/с';
+  });
+  el.dragH.addEventListener('change', function () { state.dragH = el.dragH.value; updateHint(); });
+  el.dragV.addEventListener('change', function () { state.dragV = el.dragV.value; updateHint(); });
+
+  el.perspN.addEventListener('change', function () { state.perspN = el.perspN.checked; draw(); });
+  el.dN.addEventListener('input', function () {
+    state.dN = parseFloat(el.dN.value) || 4.2;
+    el.valDN.textContent = state.dN.toFixed(1);
+    draw();
+  });
+  el.persp3.addEventListener('change', function () { state.persp3 = el.persp3.checked; draw(); });
+  el.d3.addEventListener('input', function () {
+    state.d3 = parseFloat(el.d3.value) || 6.5;
+    el.valD3.textContent = state.d3.toFixed(1);
+    draw();
+  });
+
+  el.showFaces.addEventListener('change', function () { state.showFaces = el.showFaces.checked; draw(); });
+  el.showVerts.addEventListener('change', function () { state.showVerts = el.showVerts.checked; draw(); });
+  el.showAxes.addEventListener('change', function () { state.showAxes = el.showAxes.checked; draw(); });
+  el.showGrid.addEventListener('change', function () { state.showGrid = el.showGrid.checked; draw(); });
+
+  $('fitView').addEventListener('click', fitView);
+  $('resetView').addEventListener('click', function () {
+    ROT_PLANES.forEach(function (pl) { state.angles[pl.key] = 0; syncAngleSlider(pl.key); });
+    state.zoom = 1; state.panX = 0; state.panY = 0;
+    draw();
+  });
+
+  // ---------- экспорт / импорт ----------
+  function download(name, text, mime) {
+    var blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  }
+
+  $('exportPng').addEventListener('click', function () {
+    var a = document.createElement('a');
+    a.href = canvas.toDataURL('image/png');
+    a.download = '4d-scene.png';
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+
+  $('exportObj').addEventListener('click', function () {
+    var lines = ['# 4D Modeler: 3D-проекция сцены'];
+    var offset = 1;
+    for (var i = 0; i < state.objects.length; i++) {
+      var obj = state.objects[i];
+      if (!obj.visible) continue;
+      lines.push('o ' + obj.name.replace(/\s+/g, '_'));
+      for (var j = 0; j < obj.verts.length; j++) {
+        var p3 = project3(worldVertex(obj, obj.verts[j]));
+        lines.push('v ' + p3.x.toFixed(5) + ' ' + p3.y.toFixed(5) + ' ' + p3.z.toFixed(5));
+      }
+      if (obj.faces && obj.faces.length) {
+        for (var f = 0; f < obj.faces.length; f++) {
+          lines.push('f ' + obj.faces[f].map(function (idx) { return idx + offset; }).join(' '));
+        }
+      }
+      for (var e = 0; e < obj.edges.length; e++) {
+        lines.push('l ' + (obj.edges[e][0] + offset) + ' ' + (obj.edges[e][1] + offset));
+      }
+      offset += obj.verts.length;
+    }
+    download('4d-scene-projection.obj', lines.join('\n'), 'text/plain;charset=utf-8');
+  });
+
+  function sceneData() {
+    return {
+      version: 2,
+      angles: state.angles,
+      zoom: state.zoom, panX: state.panX, panY: state.panY,
+      dN: state.dN, d3: state.d3, perspN: state.perspN, persp3: state.persp3,
+      showFaces: state.showFaces, showVerts: state.showVerts, showAxes: state.showAxes, showGrid: state.showGrid,
+      autoPlane: state.autoPlane, autoSpeed: state.autoSpeed, dragH: state.dragH, dragV: state.dragV,
+      objects: state.objects.map(function (o) {
+        return { name: o.name, dim: o.dim, verts: o.verts, edges: o.edges, faces: o.faces, pos: o.pos, scale: o.scale, color: o.color, visible: o.visible };
+      })
+    };
+  }
+
+  $('saveScene').addEventListener('click', function () {
+    download('4d-scene.json', JSON.stringify(sceneData(), null, 1), 'application/json');
+  });
+  $('openScene').addEventListener('click', function () { el.fileInput.click(); });
+  el.fileInput.addEventListener('change', function () {
+    var file = el.fileInput.files && el.fileInput.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try { loadScene(JSON.parse(String(reader.result))); }
+      catch (err) { alert('Не удалось открыть сцену: ' + err.message); }
+      el.fileInput.value = '';
+    };
+    reader.readAsText(file);
+  });
+
+  function syncControls() {
+    el.perspN.checked = state.perspN; el.persp3.checked = state.persp3;
+    el.dN.value = state.dN; el.valDN.textContent = state.dN.toFixed(1);
+    el.d3.value = state.d3; el.valD3.textContent = state.d3.toFixed(1);
+    el.showFaces.checked = state.showFaces; el.showVerts.checked = state.showVerts;
+    el.showAxes.checked = state.showAxes; el.showGrid.checked = state.showGrid;
+    el.autoSpeed.value = state.autoSpeed; el.valAutoSpeed.textContent = state.autoSpeed + '°/с';
+    syncSceneDim();
+  }
+
+  function loadScene(data) {
+    if (!data || !Array.isArray(data.objects)) throw new Error('это не файл сцены 4D Modeler');
+    state.objects = data.objects.map(function (o) {
+      return {
+        id: 0,
+        name: String(o.name || 'Объект'),
+        dim: clamp(parseInt(o.dim, 10) || 4, 3, MAXD),
+        verts: (o.verts || []).map(function (v) { return padN((v || []).map(Number)); }),
+        edges: (o.edges || []).map(function (e) { return [Number(e[0]), Number(e[1])]; }),
+        faces: (o.faces || []).map(function (f) { return f.map(Number); }),
+        pos: padN((o.pos || []).map(Number)),
+        scale: Math.max(0.05, Number(o.scale) || 1),
+        color: /^#[0-9a-fA-F]{6}$/.test(o.color) ? o.color : '#5eead4',
+        visible: o.visible !== false
+      };
+    });
+    state.nextId = 1;
+    state.objects.forEach(function (o) { o.id = state.nextId++; });
+
+    state.angles = {};
+    if (data.angles && typeof data.angles === 'object') {
+      Object.keys(data.angles).forEach(function (k) {
+        if (isFinite(Number(data.angles[k]))) state.angles[k] = wrapDeg(Number(data.angles[k]));
+      });
+    }
+    state.zoom = isFinite(Number(data.zoom)) ? clamp(Number(data.zoom), 0.02, 12) : 1;
+    state.panX = Number(data.panX) || 0; state.panY = Number(data.panY) || 0;
+    var dn = data.dN !== undefined ? data.dN : data.d4;
+    if (isFinite(Number(dn))) state.dN = clamp(Number(dn), 2.5, 30);
+    if (isFinite(Number(data.d3))) state.d3 = clamp(Number(data.d3), 3, 14);
+    var pn = data.perspN !== undefined ? data.perspN : data.persp4;
+    if (typeof pn === 'boolean') state.perspN = pn;
+    if (typeof data.persp3 === 'boolean') state.persp3 = data.persp3;
+    if (typeof data.showFaces === 'boolean') state.showFaces = data.showFaces;
+    if (typeof data.showVerts === 'boolean') state.showVerts = data.showVerts;
+    if (typeof data.showAxes === 'boolean') state.showAxes = data.showAxes;
+    if (typeof data.showGrid === 'boolean') state.showGrid = data.showGrid;
+    if (isFinite(Number(data.autoSpeed))) state.autoSpeed = clamp(Number(data.autoSpeed), 0, 120);
+    state.autoPlane = typeof data.autoPlane === 'string' ? data.autoPlane : 'none';
+    state.dragH = typeof data.dragH === 'string' ? data.dragH : 'XW';
+    state.dragV = typeof data.dragV === 'string' ? data.dragV : 'YW';
+
+    state.selectedId = state.objects.length ? state.objects[0].id : null;
+    state.editMode = false;
+    state.selVertex = -1;
+    DIM = getD();
+    ROT_PLANES = planesFor(DIM);
+    syncControls();
+    renderOutliner();
+    syncProps();
+    syncEditUi();
+    draw();
+  }
+
+  // ---------- клавиатура ----------
+  window.addEventListener('keydown', function (e) {
+    var t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
+    if (e.key === 'Delete' && state.selectedId !== null && !state.editMode) {
+      deleteObject(state.selectedId);
+    } else if (e.key === 'Escape' && state.editMode) {
+      state.editMode = false;
+      state.selVertex = -1;
+      syncEditUi();
+      draw();
+    }
+  });
+
+  // ---------- анимация ----------
+  var lastT = 0;
+  function frame(t) {
+    requestAnimationFrame(frame);
+    var dt = lastT ? Math.min(0.05, (t - lastT) / 1000) : 0;
+    lastT = t;
+    if (state.autoPlane !== 'none' && state.autoSpeed > 0 && dt > 0) {
+      state.angles[state.autoPlane] = wrapDeg((state.angles[state.autoPlane] || 0) + state.autoSpeed * dt);
+      syncAngleSlider(state.autoPlane);
+      draw();
+    }
+  }
+
+  // ---------- старт ----------
+  resizeCanvas();
+  var first = makeHypercube(4);
+  state.objects.push({
+    id: state.nextId++, name: 'Тессеракт', dim: 4,
+    verts: first.verts, edges: first.edges, faces: first.faces,
+    pos: zeros(), scale: 1, color: '#5eead4', visible: true
+  });
+  state.selectedId = state.objects[0].id;
+  DIM = getD();
+  ROT_PLANES = planesFor(DIM);
+  syncControls();
+  renderOutliner();
+  syncProps();
+  syncEditUi();
+  fitView();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
