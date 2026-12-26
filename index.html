@@ -508,10 +508,19 @@
     var p3 = project3FromRotated(u);
     var k3 = 1;
     if (state.persp3) k3 = state.d3 / Math.max(0.35, state.d3 - p3.z);
-    var k = p3.k4 * k3;
-    // усиленный режим: как в тренажёре, перспектива применяется и к итоговому результату
-    if (state.perspective === 'strong') k = k * k;
-    return { x: CX + state.panX + p3.x * k3 * k * SC, y: CY + state.panY - p3.y * k3 * k * SC, k: k };
+    var m = p3.k4 * k3; // полный множитель перспективы (к p3.x/y применён один раз)
+    // усиленный режим: как в тренажёре — к результату применяется тот же множитель m ещё раз
+    // (ровно дважды, не больше: больше не возводим)
+    var extra = state.perspective === 'strong' ? m : 1;
+    var sx = p3.x * k3 * extra * SC;
+    var sy = p3.y * k3 * extra * SC;
+    var extreme = false;
+    if (!isFinite(sx) || !isFinite(sy)) { sx = 0; sy = 0; extreme = true; }
+    // защита от гигантских координат (лаг отрисовки): направление сохраняем, длину ограничиваем
+    var lim = 20000;
+    var mag = Math.max(Math.abs(sx), Math.abs(sy));
+    if (mag > lim) { sx *= lim / mag; sy *= lim / mag; extreme = true; }
+    return { x: CX + state.panX + sx, y: CY + state.panY - sy, k: m, extreme: extreme };
   }
 
   function project3(p) { return project3FromRotated(rotateN(p)); }
@@ -614,13 +623,18 @@
     }
 
     // рёбра
+    var PAD = 6000; // всё, что за пределами окна с запасом, отсекаем — это главный источник лага
+    function visible(p) {
+      return isFinite(p.x) && isFinite(p.y) &&
+        p.x > -PAD && p.y > -PAD && p.x < W + PAD && p.y < H + PAD;
+    }
     var edges = [];
     for (var ei = 0; ei < views.length; ei++) {
       var vwe = views[ei];
       for (var e2 = 0; e2 < vwe.obj.edges.length; e2++) {
         var ed = vwe.obj.edges[e2];
         var A = vwe.pts[ed[0]], B = vwe.pts[ed[1]];
-        if (!A || !B || !isFinite(A.x) || !isFinite(B.x) || !isFinite(A.y) || !isFinite(B.y)) continue;
+        if (!A || !B || !visible(A) || !visible(B)) continue;
         edges.push({ obj: vwe.obj, A: A, B: B, k: (A.k + B.k) / 2 });
       }
     }
@@ -654,6 +668,7 @@
         for (var pv = 0; pv < vwv.pts.length; pv++) {
           var pt = vwv.pts[pv];
           if (!isFinite(pt.x) || !isFinite(pt.y)) continue;
+          if (pt.x < -PAD || pt.y < -PAD || pt.x > W + PAD || pt.y > H + PAD) continue;
           var isSelV = editing && pv === state.selVertex;
           var r = isSelV ? 5.5 : (isSel ? 2.6 : (vwv.pts.length > 600 ? 1.4 : 1.9));
           ctx.beginPath();
@@ -1062,10 +1077,11 @@
 
     // оставляем плоскости, чей отклик вдоль движения мыши заметен
     var cutoff = maxW * 0.33;
-    for (var s2 = 0; s2 < m; s2++) {
+      for (var s2 = 0; s2 < m; s2++) {
       if (aw[s2] < cutoff) { aw[s2] = 0; continue; }
       totalW += aw[s2];
     }
+    if (!(totalW > 0) || !isFinite(totalW)) return false;
     if (totalW <= 0) return false;
 
     var totalDeg = len * 0.35; // полный доворот, градусы
