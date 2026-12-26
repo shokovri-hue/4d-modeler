@@ -1024,13 +1024,8 @@
     return best;
   }
 
-  // Свободное вращение: по направлению перетаскивания выбираем плоскости,
-  // поворот в которых двигает видимую («ближнюю») часть фигуры вслед за мышью.
-  function freeRotateStep(dx, dy) {
-    var len = Math.hypot(dx, dy);
-    if (len < 0.01 || !ROT_PLANES.length) return false;
-
-    // выборка вершин видимых объектов (не больше ~24 на объект)
+  // выборка вершин видимых объектов (не больше ~24 на объект)
+  function collectSamples() {
     var samples = [];
     for (var oi = 0; oi < state.objects.length; oi++) {
       var obj = state.objects[oi];
@@ -1039,36 +1034,75 @@
       var step = Math.max(1, Math.ceil(n / 24));
       for (var vi = 0; vi < n; vi += step) samples.push(worldVertex(obj, obj.verts[vi]));
     }
+    return samples;
+  }
+
+  // Средняя скорость видимой части сцены (px на градус) при увеличении угла плоскости key.
+  // Считается через реальный пайплайн: временно меняем state.angles[key] и проецируем.
+  function planeVelocity(key, samples) {
+    var base = state.angles[key] || 0;
+    var D = 0.5;
+    var vx = 0, vy = 0, wsum = 0;
+    for (var i = 0; i < samples.length; i++) {
+      var p0 = projectPoint(samples[i]);
+      if (!isFinite(p0.x) || !isFinite(p0.y)) continue;
+      state.angles[key] = base + D;
+      var p1 = projectPoint(samples[i]);
+      state.angles[key] = base;
+      if (!isFinite(p1.x) || !isFinite(p1.y)) continue;
+      var w = Math.max(0.01, p0.k * p0.k);
+      wsum += w;
+      vx += w * (p1.x - p0.x) / D;
+      vy += w * (p1.y - p0.y) / D;
+    }
+    state.angles[key] = base;
+    return wsum > 0 ? { x: vx / wsum, y: vy / wsum } : { x: 0, y: 0 };
+  }
+
+  // Свободное вращение: по направлению перетаскивания выбираем плоскости,
+  // поворот в которых двигает видимую («ближнюю») часть фигуры вслед за мышью.
+  function freeRotateStep(dx, dy) {
+    var len = Math.hypot(dx, dy);
+    if (len < 0.01 || !ROT_PLANES.length) return false;
+
+    var samples = collectSamples();
     if (!samples.length) return false;
 
     var pls = ROT_PLANES, m = pls.length;
     var Vx = new Array(m), Vy = new Array(m), wsum = 0;
     for (var p = 0; p < m; p++) { Vx[p] = 0; Vy[p] = 0; }
 
-    var DLT = 1e-3; // пробный угол, рад
+    // Измеряем реальный отклик: меняем сам угол state.angles[key] на малый шаг D + прямо через
+    // rotateN (тот же порядок применения плоскостей, что и при отрисовке), и смотрим, куда
+    // сдвигается видимая часть сцены. Это исключает расхождение знаков и порядка.
+    var baseAngles = {};
+    for (var bi = 0; bi < m; bi++) baseAngles[pls[bi].key] = state.angles[pls[bi].key] || 0;
+
+    var D = 0.5; // пробный шаг, градусы
     for (var si = 0; si < samples.length; si++) {
-      var u = rotateN(samples[si]);
-      var s0 = projectPointFromRotated(u);
+      var s0 = projectPoint(samples[si]);
       if (!isFinite(s0.x) || !isFinite(s0.y)) continue;
       var wgt = Math.max(0.01, s0.k * s0.k);
       wsum += wgt;
       for (var pi = 0; pi < m; pi++) {
-        var i = pls[pi].i, j = pls[pi].j;
-        var u2 = u.slice();
-        u2[i] = u[i] - u[j] * DLT;
-        u2[j] = u[j] + u[i] * DLT;
-        var s1 = projectPointFromRotated(u2);
+        var key = pls[pi].key;
+        state.angles[key] = baseAngles[key] + D;
+        var s1 = projectPoint(samples[si]);
+        state.angles[key] = baseAngles[key];
         if (!isFinite(s1.x) || !isFinite(s1.y)) continue;
-        Vx[pi] += wgt * (s1.x - s0.x) / DLT;
-        Vy[pi] += wgt * (s1.y - s0.y) / DLT;
+        Vx[pi] += wgt * (s1.x - s0.x) / D;
+        Vy[pi] += wgt * (s1.y - s0.y) / D;
       }
     }
+    // восстанавливаем углы (на случай раннего выхода)
+    for (var rbi = 0; rbi < m; rbi++) state.angles[pls[rbi].key] = baseAngles[pls[rbi].key];
+
     if (wsum <= 0) return false;
 
     var ux = dx / len, uy = dy / len;
     var sc = new Array(m), aw = new Array(m), totalW = 0, maxW = 0;
     for (var s = 0; s < m; s++) {
-      var v = (Vx[s] * ux + Vy[s] * uy) / wsum; // со знаком: px/рад вдоль направления мыши
+      var v = (Vx[s] * ux + Vy[s] * uy) / wsum; // со знаком: px на градус вдоль направления мыши
       sc[s] = v;
       aw[s] = Math.abs(v);
       if (aw[s] > maxW) maxW = aw[s];
@@ -1077,28 +1111,39 @@
 
     // оставляем плоскости, чей отклик вдоль движения мыши заметен
     var cutoff = maxW * 0.33;
-      for (var s2 = 0; s2 < m; s2++) {
+    for (var s2 = 0; s2 < m; s2++) {
       if (aw[s2] < cutoff) { aw[s2] = 0; continue; }
       totalW += aw[s2];
     }
     if (!(totalW > 0) || !isFinite(totalW)) return false;
-    if (totalW <= 0) return false;
 
     var totalDeg = len * 0.35; // полный доворот, градусы
     for (var t = 0; t < m; t++) {
       if (aw[t] <= 0) continue;
-      var key = pls[t].key;
+      var key2 = pls[t].key;
+      // знак отклика: куда сдвинулась видимая часть при увеличении угла.
+      // Если отклик совпадает с направлением мыши — увеличиваем угол, иначе уменьшаем.
       var delta = totalDeg * (aw[t] / totalW) * (sc[t] > 0 ? 1 : -1);
-      state.angles[key] = wrapDeg((state.angles[key] || 0) + delta);
-      syncAngleSlider(key);
+      state.angles[key2] = wrapDeg(baseAngles[key2] + delta);
+      syncAngleSlider(key2);
     }
     return true;
   }
 
   function rotateByDrag(dx, dy) {
     if (state.freeRotate && freeRotateStep(dx, dy)) return;
-    state.angles[state.dragH] = wrapDeg((state.angles[state.dragH] || 0) + dx * 0.35);
-    state.angles[state.dragV] = wrapDeg((state.angles[state.dragV] || 0) + dy * 0.35);
+    // ручной режим: плоскости заданы явно, но знак всё равно подбирается так,
+    // чтобы видимая часть фигуры двигалась вслед за мышью (не наоборот)
+    var len = Math.hypot(dx, dy);
+    if (len < 0.01) return;
+    var ux = dx / len, uy = dy / len;
+    var samples = collectSamples();
+    var vH = planeVelocity(state.dragH, samples);
+    var vV = planeVelocity(state.dragV, samples);
+    var sH = (vH.x * ux + vH.y * uy) >= 0 ? 1 : -1;
+    var sV = (vV.x * ux + vV.y * uy) >= 0 ? 1 : -1;
+    state.angles[state.dragH] = wrapDeg((state.angles[state.dragH] || 0) + dx * 0.35 * sH);
+    state.angles[state.dragV] = wrapDeg((state.angles[state.dragV] || 0) + dy * 0.35 * sV);
     syncAngleSlider(state.dragH);
     syncAngleSlider(state.dragV);
   }
