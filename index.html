@@ -192,6 +192,13 @@
 
       <section class="block">
         <div class="sec-title">Проекция</div>
+        <div class="field"><label for="projMode">Перспектива</label>
+          <select id="projMode" aria-label="Режим перспективы">
+            <option value="normal">Обычная — точная перспектива</option>
+            <option value="strong">Усиленная — объёмная вложенность</option>
+          </select>
+        </div>
+        <p class="muted" id="projModeNote" style="margin:0 0 10px">Обычная: один пересчёт перспективы, внутренние кубы крупные. Усиленная: перспектива применяется дважды, вложенные кубы заметно меньше — привычный «тессеракт».</p>
         <label class="check"><input type="checkbox" id="perspN" checked> Перспектива nD→3D</label>
         <div class="field"><label for="dN">Дистанция nD <span id="valDN">4.2</span></label><input type="range" id="dN" min="2.5" max="30" step="0.1" value="4.2"></div>
         <label class="check"><input type="checkbox" id="persp3" checked> Перспектива 3D→2D</label>
@@ -415,6 +422,7 @@
     angles: {},
     zoom: 1, panX: 0, panY: 0,
     dN: 4.2, d3: 6.5, perspN: true, persp3: true,
+    perspective: 'normal', // normal — точная перспектива; strong — усиленная (перспектива применяется дважды)
     showFaces: false, showVerts: true, showAxes: true, showGrid: true,
     autoPlane: 'none', autoSpeed: 20,
     dragH: 'XW', dragV: 'YW',
@@ -500,7 +508,10 @@
     var p3 = project3FromRotated(u);
     var k3 = 1;
     if (state.persp3) k3 = state.d3 / Math.max(0.35, state.d3 - p3.z);
-    return { x: CX + state.panX + p3.x * k3 * SC, y: CY + state.panY - p3.y * k3 * SC, k: p3.k4 * k3 };
+    var k = p3.k4 * k3;
+    // усиленный режим: как в тренажёре, перспектива применяется и к итоговому результату
+    if (state.perspective === 'strong') k = k * k;
+    return { x: CX + state.panX + p3.x * k3 * k * SC, y: CY + state.panY - p3.y * k3 * k * SC, k: k };
   }
 
   function project3(p) { return project3FromRotated(rotateN(p)); }
@@ -704,6 +715,7 @@
     angleRows: $('angleRows'),
     autoPlane: $('autoPlane'), autoSpeed: $('autoSpeed'), valAutoSpeed: $('valAutoSpeed'),
     dragH: $('dragH'), dragV: $('dragV'), freeRotate: $('freeRotate'),
+    projMode: $('projMode'),
     perspN: $('perspN'), dN: $('dN'), valDN: $('valDN'),
     persp3: $('persp3'), d3: $('d3'), valD3: $('valD3'),
     showFaces: $('showFaces'), showVerts: $('showVerts'), showAxes: $('showAxes'), showGrid: $('showGrid'),
@@ -1205,6 +1217,7 @@
   el.dragV.addEventListener('change', function () { state.dragV = el.dragV.value; updateHint(); });
   el.freeRotate.addEventListener('change', function () { state.freeRotate = el.freeRotate.checked; updateHint(); });
 
+  el.projMode.addEventListener('change', function () { state.perspective = el.projMode.value; fitView(); });
   el.perspN.addEventListener('change', function () { state.perspN = el.perspN.checked; draw(); });
   el.dN.addEventListener('input', function () {
     state.dN = parseFloat(el.dN.value) || 4.2;
@@ -1276,7 +1289,7 @@
       version: 2,
       angles: state.angles,
       zoom: state.zoom, panX: state.panX, panY: state.panY,
-      dN: state.dN, d3: state.d3, perspN: state.perspN, persp3: state.persp3,
+      dN: state.dN, d3: state.d3, perspN: state.perspN, persp3: state.persp3, perspective: state.perspective,
       showFaces: state.showFaces, showVerts: state.showVerts, showAxes: state.showAxes, showGrid: state.showGrid,
       autoPlane: state.autoPlane, autoSpeed: state.autoSpeed, dragH: state.dragH, dragV: state.dragV, freeRotate: state.freeRotate,
       objects: state.objects.map(function (o) {
@@ -1302,6 +1315,7 @@
   });
 
   function syncControls() {
+    el.projMode.value = state.perspective;
     el.perspN.checked = state.perspN; el.persp3.checked = state.persp3;
     el.dN.value = state.dN; el.valDN.textContent = state.dN.toFixed(1);
     el.d3.value = state.d3; el.valD3.textContent = state.d3.toFixed(1);
@@ -1342,6 +1356,7 @@
     var dn = data.dN !== undefined ? data.dN : data.d4;
     if (isFinite(Number(dn))) state.dN = clamp(Number(dn), 2.5, 30);
     if (isFinite(Number(data.d3))) state.d3 = clamp(Number(data.d3), 3, 14);
+    state.perspective = data.perspective === 'strong' ? 'strong' : 'normal';
     var pn = data.perspN !== undefined ? data.perspN : data.persp4;
     if (typeof pn === 'boolean') state.perspN = pn;
     if (typeof data.persp3 === 'boolean') state.persp3 = data.persp3;
