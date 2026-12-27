@@ -49,6 +49,9 @@
   .obj-list .empty{color:var(--muted);font-size:12px;padding:4px 2px}
 
   .add-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:14px}
+  .chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+  .chip{background:var(--panel2);border:1px solid var(--line);color:#c9d6f0;padding:3px 9px;border-radius:999px;font-size:11.5px;transition:background .15s,border-color .15s,color .15s}
+  .chip:hover{background:rgba(94,234,212,.08);border-color:rgba(94,234,212,.4);color:var(--text)}
   .add{background:var(--panel2);border:1px solid var(--line);color:#c9d6f0;padding:6px 6px;border-radius:7px;font-size:12px;text-align:left;transition:background .15s,border-color .15s,color .15s}
   .add:hover{background:rgba(94,234,212,.08);border-color:rgba(94,234,212,.4);color:var(--text)}
   .gen-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
@@ -107,7 +110,7 @@
 <div id="app">
   <header class="topbar">
     <h1 class="brand">4D <span>Modeler</span></h1>
-    <span class="topnote">nD-редактор: 3D, 4D, 5D…24D в одной сцене — размерность задаётся при добавлении фигуры</span>
+    <span class="topnote">nD-редактор: 3D, 4D, 5D…26D в одной сцене — размерность задаётся при добавлении фигуры</span>
     <div class="spacer"></div>
     <button type="button" class="tb" id="fitView" title="Показать всю сцену">Показать всё</button>
     <button type="button" class="tb" id="resetView" title="Сбросить вращение, масштаб и панораму">Сбросить вид</button>
@@ -141,8 +144,15 @@
 
       <div class="sec-title">Гиперфигуры nD</div>
       <div class="gen-row">
-        <label for="genDim">Размерность n (3–24)</label>
-        <input type="number" id="genDim" min="3" max="24" step="1" value="5">
+        <label for="genDim">Размерность n (3–26)</label>
+        <input type="number" id="genDim" min="3" max="26" step="1" value="5">
+      </div>
+      <div class="chips" role="group" aria-label="Быстрый выбор размерности">
+        <button type="button" class="chip" id="dim-10" title="10D — суперструны">10D</button>
+        <button type="button" class="chip" id="dim-11" title="11D — М-теория">11D</button>
+        <button type="button" class="chip" id="dim-20">20D</button>
+        <button type="button" class="chip" id="dim-24">24D</button>
+        <button type="button" class="chip" id="dim-26" title="26D — критическая размерность теории струн">26D</button>
       </div>
       <div class="add-grid">
         <button type="button" class="add" id="add-hypercube" title="Гиперкуб строится до 12D: дальше 2^n вершин слишком много">Гиперкуб nD</button>
@@ -150,7 +160,15 @@
         <button type="button" class="add" id="add-orthoplexND">Ортоплекс nD</button>
       </div>
       <p class="muted" id="genMsg" role="status"></p>
-      <p class="muted">Гиперкуб nD — 2<sup>n</sup> вершин (полностью строится до 12D; в 20D и 24D — миллионы вершин), симплекс — n+1, ортоплекс — 2n. Осей сцены столько, сколько измерений у самой старшей фигуры; 3D- и 4D-фигуры тоже можно вращать в плоскостях с новыми осями.</p>
+      <p class="muted">Гиперкуб nD — 2<sup>n</sup> вершин (полностью строится до 12D; в 20D, 24D и 26D — миллионы вершин), симплекс — n+1, ортоплекс — 2n. 26D — критическая размерность теории струн, 11D — М-теория. Осей сцены столько, сколько измерений у самой старшей фигуры; 3D- и 4D-фигуры тоже можно вращать в плоскостях с новыми осями.</p>
+
+      <div class="sec-title">Струны</div>
+      <div class="add-grid">
+        <button type="button" class="add" id="add-openstring">Открытая струна</button>
+        <button type="button" class="add" id="add-closedstring">Замкнутая струна</button>
+        <button type="button" class="add" id="add-compact">Свёрнутое измерение</button>
+      </div>
+      <p class="muted">Струны колеблются (стоячая волна у открытой, пульсирующая петля у замкнутой) и живут в любой размерности сцены — их можно вращать в плоскостях с новыми осями. «Свёрнутое измерение» — кольцо, на котором намотаны замкнутые струны (петли уходят в ось W).</p>
     </aside>
 
     <main class="viewport" id="viewport">
@@ -227,13 +245,14 @@
   'use strict';
 
   // ---------- утилиты ----------
-  var MAXD = 24;
-  var AXES = ['X', 'Y', 'Z', 'W', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T'];
+  var MAXD = 26;
+  var AXES = ['X', 'Y', 'Z', 'W', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V'];
   var AXIS_COLORS = [
     '#f87171', '#86efac', '#60a5fa', '#c4b5fd', '#f9a8d4', '#fdba74',
     '#a5b4fc', '#5eead4', '#fde68a', '#93c5fd', '#f0abfc', '#bef264',
     '#fca5a5', '#4ade80', '#38bdf8', '#818cf8', '#fb923c', '#e879f9',
-    '#2dd4bf', '#facc15', '#a3e635', '#fb7185', '#c084fc', '#22d3ee'
+    '#2dd4bf', '#facc15', '#a3e635', '#fb7185', '#c084fc', '#22d3ee',
+    '#a7f3d0', '#fde047'
   ];
 
   function zeros() { var a = new Array(MAXD); for (var i = 0; i < MAXD; i++) a[i] = 0; return a; }
@@ -404,6 +423,64 @@
     return { verts: verts, edges: edges, faces: cliqueFaces(verts.length, adj) };
   }
 
+  // ---------- струны ----------
+  function makeOpenString() {
+    var N = 28;
+    var verts = [], edges = [], s = [];
+    for (var i = 0; i <= N; i++) {
+      var t = i / N;
+      var v = zeros(); v[0] = -1 + 2 * t; // вдоль оси X
+      verts.push(v); s.push(t);
+      if (i < N) edges.push([i, i + 1]);
+    }
+    return { verts: verts, edges: edges, faces: [],
+      wave: { type: 'open', k: 1, amp: 0.34, speed: 3.4, phase: 0, s: s } };
+  }
+
+  function makeClosedString() {
+    var N = 32;
+    var verts = [], edges = [], s = [];
+    for (var i = 0; i < N; i++) {
+      var th = 2 * Math.PI * i / N;
+      var v = zeros(); v[0] = Math.cos(th); v[1] = Math.sin(th);
+      verts.push(v); s.push(th);
+      edges.push([i, (i + 1) % N]);
+    }
+    return { verts: verts, edges: edges, faces: [],
+      wave: { type: 'closed', k: 2, amp: 0.22, speed: 3.0, phase: 0, s: s } };
+  }
+
+  // «свёрнутое измерение»: большое кольцо в плоскости XY и намотанные на него
+  // замкнутые струны-петли, уходящие в ось W (дополнительное измерение)
+  function makeCompactDim() {
+    var verts = [], edges = [];
+    var R = 1.3, N = 48;
+    for (var i = 0; i < N; i++) {
+      var th = 2 * Math.PI * i / N;
+      var v = zeros(); v[0] = R * Math.cos(th); v[1] = R * Math.sin(th);
+      verts.push(v);
+      edges.push([i, (i + 1) % N]);
+    }
+    var loops = 6, M = 12, r = 0.26;
+    for (var j = 0; j < loops; j++) {
+      var thj = 2 * Math.PI * j / loops;
+      var cx = R * Math.cos(thj), cy = R * Math.sin(thj);
+      var start = verts.length;
+      for (var q = 0; q < M; q++) {
+        var ph = 2 * Math.PI * q / M;
+        var rho = r * Math.cos(ph);
+        var wc = r * Math.sin(ph);
+        var vv = zeros();
+        vv[0] = cx + rho * Math.cos(thj);
+        vv[1] = cy + rho * Math.sin(thj);
+        vv[3] = wc;
+        verts.push(vv);
+        edges.push([start + q, start + (q + 1) % M]);
+      }
+    }
+    return { verts: verts, edges: edges, faces: [] };
+  }
+
   var PRESETS = {
     tesseract: { name: 'Тессеракт', dim: 4, color: '#5eead4', make: function () { return makeHypercube(4); } },
     simplex5: { name: '5-ячейка', dim: 4, color: '#a78bfa', make: function () { return makeSimplex(4); } },
@@ -433,6 +510,7 @@
     autoPlane: 'none', autoSpeed: 20,
     dragH: 'XW', dragV: 'YW',
     freeRotate: true,
+    time: 0,
     objects: [], selectedId: null, nextId: 1,
     editMode: false, selVertex: -1
   };
@@ -552,6 +630,32 @@
     return w;
   }
 
+  // колеблющиеся струны: смещения вершин по гармоническому закону
+  function waveVerts(obj) {
+    var wv = obj.wave, vs = obj.verts, out = new Array(vs.length);
+    var osc = Math.cos(state.time * wv.speed + (wv.phase || 0));
+    if (wv.type === 'open') {
+      for (var i = 0; i < vs.length; i++) {
+        var s = wv.s ? wv.s[i] : (vs.length > 1 ? i / (vs.length - 1) : 0);
+        var v = vs[i].slice();
+        v[1] = vs[i][1] + wv.amp * Math.sin(wv.k * Math.PI * s) * osc;
+        out[i] = v;
+      }
+    } else {
+      for (var j = 0; j < vs.length; j++) {
+        var b = vs[j];
+        var th = wv.s ? wv.s[j] : (vs.length ? 2 * Math.PI * j / vs.length : 0);
+        var rr = Math.hypot(b[0], b[1]) || 1;
+        var dr = wv.amp * Math.cos(wv.k * th) * osc;
+        var f = (rr + dr) / rr;
+        var v2 = b.slice();
+        v2[0] = b[0] * f; v2[1] = b[1] * f;
+        out[j] = v2;
+      }
+    }
+    return out;
+  }
+
   // ---------- отрисовка ----------
   function draw() {
     if (!W || !H) return;
@@ -613,7 +717,9 @@
     for (var oi = 0; oi < state.objects.length; oi++) {
       var obj = state.objects[oi];
       if (!obj.visible) continue;
-      var pts = obj.verts.map(function (v) { return projectPointCS(worldVertex(obj, v), rotCS); });
+      // у струн вершины колеблются; в режиме редактирования показываем базовую форму
+      var drawVerts = (obj.wave && !(state.editMode && obj.id === state.selectedId)) ? waveVerts(obj) : obj.verts;
+      var pts = drawVerts.map(function (v) { return projectPointCS(worldVertex(obj, v), rotCS); });
       views.push({ obj: obj, pts: pts });
     }
 
@@ -763,7 +869,7 @@
     perspN: $('perspN'), dN: $('dN'), valDN: $('valDN'),
     persp3: $('persp3'), d3: $('d3'), valD3: $('valD3'),
     showFaces: $('showFaces'), showVerts: $('showVerts'), showAxes: $('showAxes'), showGrid: $('showGrid'),
-    fileInput: $('fileInput'), genDim: $('genDim')
+    fileInput: $('fileInput'), genDim: $('genDim'), genMsg: $('genMsg')
   };
 
   var angleInputs = {}, angleOutputs = {};
@@ -966,6 +1072,7 @@
     var obj = {
       id: state.nextId++, name: uniqueName(name), dim: dim,
       verts: geo.verts, edges: geo.edges, faces: geo.faces || [],
+      wave: geo.wave || null,
       pos: zeros(), scale: 1, color: color, visible: true
     };
     // ставим новый объект правее уже существующих (по оси X)
@@ -1062,13 +1169,15 @@
     return best;
   }
 
-  // выборка вершин видимых объектов: суммарно не больше ~24 точек
-  // (для 20D/24D это важно для скорости свободного вращения)
+  // выборка вершин видимых объектов: суммарно не больше ~16–24 точек
+  // (для 20D/24D/26D это важно для скорости свободного вращения)
   function collectSamples() {
     var vis = [];
     for (var oi = 0; oi < state.objects.length; oi++) if (state.objects[oi].visible) vis.push(state.objects[oi]);
     if (!vis.length) return [];
-    var per = Math.max(4, Math.floor(24 / vis.length));
+    var mPlanes = ROT_PLANES.length;
+    var budget = mPlanes > 200 ? 16 : (mPlanes > 90 ? 20 : 24);
+    var per = Math.max(2, Math.floor(budget / vis.length));
     var samples = [];
     for (var oi2 = 0; oi2 < vis.length; oi2++) {
       var obj = vis[oi2];
@@ -1151,16 +1260,19 @@
         for (var z = 0; z < MAXD; z++) du[z] = 0;
         du[pl.i] = -w[pl.j];
         du[pl.j] = w[pl.i];
-        // применяем повороты, которые идут ПОСЛЕ плоскости pi
-        for (var q = pi + 1; q < m; q++) applyRotTo(du, pls[q], cs[q].c, cs[q].s);
+        // применяем повороты, которые идут ПОСЛЕ плоскости pi (нулевые пропускаем)
+        for (var q = pi + 1; q < m; q++) {
+          var kq = cs[q];
+          if (kq.c !== 1 || kq.s !== 0) applyRotTo(du, pls[q], kq.c, kq.s);
+        }
         for (var z2 = 0; z2 < MAXD; z2++) u2[z2] = u[z2] + EPS * du[z2];
         var p1 = projectPointFromRotated(u2);
         if (isFinite(p1.x) && isFinite(p1.y)) {
           Vx[pi] += wgt * (p1.x - p0.x) / EPS;
           Vy[pi] += wgt * (p1.y - p0.y) / EPS;
         }
-        // префикс для следующей плоскости
-        applyRotTo(w, pl, cs[pi].c, cs[pi].s);
+        // префикс для следующей плоскости (нулевые пропускаем)
+        if (cs[pi].c !== 1 || cs[pi].s !== 0) applyRotTo(w, pl, cs[pi].c, cs[pi].s);
       }
     }
     if (wsum <= 0) return false;
@@ -1265,6 +1377,26 @@
   $('add-hypercube').addEventListener('click', function () { addND('hypercube'); });
   $('add-simplexND').addEventListener('click', function () { addND('simplex'); });
   $('add-orthoplexND').addEventListener('click', function () { addND('orthoplex'); });
+
+  // струны и свёрнутое измерение
+  function addString(kind) {
+    if (kind === 'open') createObject('Открытая струна', 3, '#fb7185', makeOpenString());
+    else if (kind === 'closed') createObject('Замкнутая струна', 3, '#38bdf8', makeClosedString());
+    else createObject('Свёрнутое измерение', 4, '#a3e635', makeCompactDim());
+  }
+  $('add-openstring').addEventListener('click', function () { addString('open'); });
+  $('add-closedstring').addEventListener('click', function () { addString('closed'); });
+  $('add-compact').addEventListener('click', function () { addString('compact'); });
+
+  // быстрые кнопки размерности: 10D (суперструны), 11D (М-теория), 20D, 24D, 26D (критическая размерность теории струн)
+  ['10', '11', '20', '24', '26'].forEach(function (dn) {
+    var b = document.getElementById('dim-' + dn);
+    if (!b) return;
+    b.addEventListener('click', function () {
+      el.genDim.value = dn;
+      if (el.genMsg) { el.genMsg.textContent = ''; el.genMsg.style.color = ''; }
+    });
+  });
 
   el.objList.addEventListener('click', function (e) {
     var li = e.target.closest('.obj-row');
@@ -1420,7 +1552,7 @@
       showFaces: state.showFaces, showVerts: state.showVerts, showAxes: state.showAxes, showGrid: state.showGrid,
       autoPlane: state.autoPlane, autoSpeed: state.autoSpeed, dragH: state.dragH, dragV: state.dragV, freeRotate: state.freeRotate,
       objects: state.objects.map(function (o) {
-        return { name: o.name, dim: o.dim, verts: o.verts, edges: o.edges, faces: o.faces, pos: o.pos, scale: o.scale, color: o.color, visible: o.visible };
+        return { name: o.name, dim: o.dim, verts: o.verts, edges: o.edges, faces: o.faces, pos: o.pos, scale: o.scale, color: o.color, visible: o.visible, wave: o.wave || null };
       })
     };
   }
@@ -1466,7 +1598,15 @@
         pos: padN((o.pos || []).map(Number)),
         scale: Math.max(0.05, Number(o.scale) || 1),
         color: /^#[0-9a-fA-F]{6}$/.test(o.color) ? o.color : '#5eead4',
-        visible: o.visible !== false
+        visible: o.visible !== false,
+        wave: (o.wave && (o.wave.type === 'open' || o.wave.type === 'closed')) ? {
+          type: o.wave.type,
+          k: Number(o.wave.k) || 1,
+          amp: Number(o.wave.amp) || 0.2,
+          speed: Number(o.wave.speed) || 3,
+          phase: Number(o.wave.phase) || 0,
+          s: Array.isArray(o.wave.s) ? o.wave.s.map(Number) : null
+        } : null
       };
     });
     state.nextId = 1;
@@ -1529,11 +1669,20 @@
     requestAnimationFrame(frame);
     var dt = lastT ? Math.min(0.05, (t - lastT) / 1000) : 0;
     lastT = t;
+    if (dt > 0) state.time += dt;
+    var needDraw = false;
     if (state.autoPlane !== 'none' && state.autoSpeed > 0 && dt > 0) {
       state.angles[state.autoPlane] = wrapDeg((state.angles[state.autoPlane] || 0) + state.autoSpeed * dt);
       syncAngleSlider(state.autoPlane);
-      draw();
+      needDraw = true;
     }
+    if (dt > 0 && !needDraw) {
+      for (var wi = 0; wi < state.objects.length; wi++) {
+        var wo = state.objects[wi];
+        if (wo.visible && wo.wave) { needDraw = true; break; }
+      }
+    }
+    if (needDraw) draw();
   }
 
   // ---------- старт ----------
@@ -1552,6 +1701,8 @@
   syncProps();
   syncEditUi();
   fitView();
+  // небольшой публичный хук для отладки/автотестов (не влияет на работу приложения)
+  window.__modeler = { state: state, draw: draw };
   requestAnimationFrame(frame);
 })();
 </script>
