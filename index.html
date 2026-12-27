@@ -107,7 +107,7 @@
 <div id="app">
   <header class="topbar">
     <h1 class="brand">4D <span>Modeler</span></h1>
-    <span class="topnote">nD-редактор: 3D, 4D, 5D…12D в одной сцене — размерность задаётся при добавлении фигуры</span>
+    <span class="topnote">nD-редактор: 3D, 4D, 5D…24D в одной сцене — размерность задаётся при добавлении фигуры</span>
     <div class="spacer"></div>
     <button type="button" class="tb" id="fitView" title="Показать всю сцену">Показать всё</button>
     <button type="button" class="tb" id="resetView" title="Сбросить вращение, масштаб и панораму">Сбросить вид</button>
@@ -141,15 +141,16 @@
 
       <div class="sec-title">Гиперфигуры nD</div>
       <div class="gen-row">
-        <label for="genDim">Размерность n (3–12)</label>
-        <input type="number" id="genDim" min="3" max="12" step="1" value="5">
+        <label for="genDim">Размерность n (3–24)</label>
+        <input type="number" id="genDim" min="3" max="24" step="1" value="5">
       </div>
       <div class="add-grid">
-        <button type="button" class="add" id="add-hypercube">Гиперкуб nD</button>
+        <button type="button" class="add" id="add-hypercube" title="Гиперкуб строится до 12D: дальше 2^n вершин слишком много">Гиперкуб nD</button>
         <button type="button" class="add" id="add-simplexND">Симплекс nD</button>
         <button type="button" class="add" id="add-orthoplexND">Ортоплекс nD</button>
       </div>
-      <p class="muted">Гиперкуб nD — 2<sup>n</sup> вершин, симплекс — n+1, ортоплекс — 2n. Осей сцены столько, сколько измерений у самой старшей фигуры; 3D- и 4D-фигуры тоже можно вращать в плоскостях с новыми осями.</p>
+      <p class="muted" id="genMsg" role="status"></p>
+      <p class="muted">Гиперкуб nD — 2<sup>n</sup> вершин (полностью строится до 12D; в 20D и 24D — миллионы вершин), симплекс — n+1, ортоплекс — 2n. Осей сцены столько, сколько измерений у самой старшей фигуры; 3D- и 4D-фигуры тоже можно вращать в плоскостях с новыми осями.</p>
     </aside>
 
     <main class="viewport" id="viewport">
@@ -226,9 +227,14 @@
   'use strict';
 
   // ---------- утилиты ----------
-  var MAXD = 12;
-  var AXES = ['X', 'Y', 'Z', 'W', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-  var AXIS_COLORS = ['#f87171', '#86efac', '#60a5fa', '#c4b5fd', '#f9a8d4', '#fdba74', '#a5b4fc', '#5eead4', '#fde68a', '#93c5fd', '#f0abfc', '#bef264'];
+  var MAXD = 24;
+  var AXES = ['X', 'Y', 'Z', 'W', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T'];
+  var AXIS_COLORS = [
+    '#f87171', '#86efac', '#60a5fa', '#c4b5fd', '#f9a8d4', '#fdba74',
+    '#a5b4fc', '#5eead4', '#fde68a', '#93c5fd', '#f0abfc', '#bef264',
+    '#fca5a5', '#4ade80', '#38bdf8', '#818cf8', '#fb923c', '#e879f9',
+    '#2dd4bf', '#facc15', '#a3e635', '#fb7185', '#c084fc', '#22d3ee'
+  ];
 
   function zeros() { var a = new Array(MAXD); for (var i = 0; i < MAXD; i++) a[i] = 0; return a; }
   function padN(v) { var o = v.slice(); while (o.length < MAXD) o.push(0); return o; }
@@ -526,6 +532,20 @@
   function project3(p) { return project3FromRotated(rotateN(p)); }
   function projectPoint(p4) { return projectPointFromRotated(rotateN(p4)); }
 
+  // те же проекции, но с заранее посчитанными cos/sin плоскостей (для отрисовки кадра)
+  function rotateNCS(p, cs) {
+    var v = p.slice();
+    for (var n = 0; n < ROT_PLANES.length; n++) {
+      var k = cs[n];
+      if (k.c === 1 && k.s === 0) continue;
+      applyRotTo(v, ROT_PLANES[n], k.c, k.s);
+    }
+    return v;
+  }
+  function projectPointCS(p4, cs) {
+    return projectPointFromRotated(rotateNCS(p4, cs));
+  }
+
   function worldVertex(obj, v) {
     var w = new Array(MAXD);
     for (var i = 0; i < MAXD; i++) w[i] = v[i] * obj.scale + obj.pos[i];
@@ -547,15 +567,24 @@
     CX = W / 2; CY = H / 2;
     SC = Math.min(W, H) * BASE_SCALE * state.zoom;
 
+    // cos/sin всех плоскостей на кадр: для 20D/24D (190/276 плоскостей) это экономит тысячи вызовов Math.cos/sin
+    var rotCS = new Array(ROT_PLANES.length);
+    for (var rci = 0; rci < ROT_PLANES.length; rci++) {
+      var ra = (state.angles[ROT_PLANES[rci].key] || 0) * Math.PI / 180;
+      rotCS[rci] = { c: Math.cos(ra), s: Math.sin(ra) };
+    }
+
     // сетка
     if (state.showGrid) {
       ctx.strokeStyle = 'rgba(130,150,190,.15)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       for (var gi = -4; gi <= 4; gi++) {
-        var a1 = projectPoint([gi, 0, -4, 0, 0, 0, 0, 0, 0, 0, 0, 0]), b1 = projectPoint([gi, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        var gv1 = zeros(); gv1[0] = gi; gv1[2] = -4; var a1 = projectPointCS(gv1, rotCS);
+        var gv2 = zeros(); gv2[0] = gi; gv2[2] = 4; var b1 = projectPointCS(gv2, rotCS);
         ctx.moveTo(a1.x, a1.y); ctx.lineTo(b1.x, b1.y);
-        var a2 = projectPoint([-4, 0, gi, 0, 0, 0, 0, 0, 0, 0, 0, 0]), b2 = projectPoint([4, 0, gi, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        var gv3 = zeros(); gv3[0] = -4; gv3[2] = gi; var a2 = projectPointCS(gv3, rotCS);
+        var gv4 = zeros(); gv4[0] = 4; gv4[2] = gi; var b2 = projectPointCS(gv4, rotCS);
         ctx.moveTo(a2.x, a2.y); ctx.lineTo(b2.x, b2.y);
       }
       ctx.stroke();
@@ -563,11 +592,11 @@
 
     // оси
     if (state.showAxes) {
-      var o = projectPoint(zeros());
+      var o = projectPointCS(zeros(), rotCS);
       ctx.font = '12px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
       for (var ai = 0; ai < DIM; ai++) {
         var tipVec = zeros(); tipVec[ai] = 1.9;
-        var tip = projectPoint(tipVec);
+        var tip = projectPointCS(tipVec, rotCS);
         var col = AXIS_COLORS[ai % AXIS_COLORS.length];
         ctx.strokeStyle = hexA(col, 0.55);
         ctx.lineWidth = 1.4;
@@ -584,7 +613,7 @@
     for (var oi = 0; oi < state.objects.length; oi++) {
       var obj = state.objects[oi];
       if (!obj.visible) continue;
-      var pts = obj.verts.map(function (v) { return projectPoint(worldVertex(obj, v)); });
+      var pts = obj.verts.map(function (v) { return projectPointCS(worldVertex(obj, v), rotCS); });
       views.push({ obj: obj, pts: pts });
     }
 
@@ -976,6 +1005,15 @@
   function addND(kind) {
     var n = clamp(Math.round(parseInt(el.genDim.value, 10) || 5), 3, MAXD);
     el.genDim.value = n;
+    if (!el.genMsg) el.genMsg = $('genMsg');
+    if (kind === 'hypercube' && n > 12) {
+      var vc = Math.pow(2, n);
+      el.genMsg.textContent = 'Гиперкуб ' + n + 'D — это ' + Math.round(vc).toLocaleString('ru-RU') +
+        ' вершин: построить и нарисовать его целиком нельзя (гиперкуб строится до 12D). Для больших размерностей используйте Симплекс или Ортоплекс.';
+      el.genMsg.style.color = '#fbbf24';
+      return;
+    }
+    if (el.genMsg) { el.genMsg.textContent = ''; el.genMsg.style.color = ''; }
     var geo, name, color;
     if (kind === 'hypercube') { geo = makeHypercube(n); name = 'Гиперкуб ' + n + 'D'; color = '#5eead4'; }
     else if (kind === 'simplex') { geo = makeSimplex(n); name = 'Симплекс ' + n + 'D'; color = '#a78bfa'; }
@@ -1024,14 +1062,18 @@
     return best;
   }
 
-  // выборка вершин видимых объектов (не больше ~24 на объект)
+  // выборка вершин видимых объектов: суммарно не больше ~24 точек
+  // (для 20D/24D это важно для скорости свободного вращения)
   function collectSamples() {
+    var vis = [];
+    for (var oi = 0; oi < state.objects.length; oi++) if (state.objects[oi].visible) vis.push(state.objects[oi]);
+    if (!vis.length) return [];
+    var per = Math.max(4, Math.floor(24 / vis.length));
     var samples = [];
-    for (var oi = 0; oi < state.objects.length; oi++) {
-      var obj = state.objects[oi];
-      if (!obj.visible) continue;
+    for (var oi2 = 0; oi2 < vis.length; oi2++) {
+      var obj = vis[oi2];
       var n = obj.verts.length;
-      var step = Math.max(1, Math.ceil(n / 24));
+      var step = Math.max(1, Math.ceil(n / per));
       for (var vi = 0; vi < n; vi += step) samples.push(worldVertex(obj, obj.verts[vi]));
     }
     return samples;
@@ -1059,8 +1101,21 @@
     return wsum > 0 ? { x: vx / wsum, y: vy / wsum } : { x: 0, y: 0 };
   }
 
+  // поворот вектора в одной плоскости (in place): v_i' = v_i c - v_j s, v_j' = v_i s + v_j c
+  function applyRotTo(v, pl, c, s) {
+    var vi = v[pl.i], vj = v[pl.j];
+    v[pl.i] = vi * c - vj * s;
+    v[pl.j] = vi * s + vj * c;
+  }
+
   // Свободное вращение: по направлению перетаскивания выбираем плоскости,
   // поворот в которых двигает видимую («ближнюю») часть фигуры вслед за мышью.
+  //
+  // Скорости считаются аналитически по фактическому порядку плоскостей:
+  // для плоскости p берём префикс (повороты до p), берём производную поворота p,
+  // затем применяем суффикс (повороты после p) и проецируем. Это даёт тот же знак,
+  // что и реальное изменение угла, но без пересчёта всей цепочки для каждой пары
+  // «вершина × плоскость» — важно для 20D и 24D (190 и 276 плоскостей).
   function freeRotateStep(dx, dy) {
     var len = Math.hypot(dx, dy);
     if (len < 0.01 || !ROT_PLANES.length) return false;
@@ -1069,40 +1124,51 @@
     if (!samples.length) return false;
 
     var pls = ROT_PLANES, m = pls.length;
+    var cs = new Array(m);
+    for (var ci = 0; ci < m; ci++) {
+      var ang = (state.angles[pls[ci].key] || 0) * Math.PI / 180;
+      cs[ci] = { c: Math.cos(ang), s: Math.sin(ang) };
+    }
+
     var Vx = new Array(m), Vy = new Array(m), wsum = 0;
     for (var p = 0; p < m; p++) { Vx[p] = 0; Vy[p] = 0; }
 
-    // Измеряем реальный отклик: меняем сам угол state.angles[key] на малый шаг D + прямо через
-    // rotateN (тот же порядок применения плоскостей, что и при отрисовке), и смотрим, куда
-    // сдвигается видимая часть сцены. Это исключает расхождение знаков и порядка.
-    var baseAngles = {};
-    for (var bi = 0; bi < m; bi++) baseAngles[pls[bi].key] = state.angles[pls[bi].key] || 0;
-
-    var D = 0.5; // пробный шаг, градусы
+    var EPS = 1e-4; // радиан: пробный сдвиг для нелинейной проекции
+    var du = new Array(MAXD), u2 = new Array(MAXD);
     for (var si = 0; si < samples.length; si++) {
-      var s0 = projectPoint(samples[si]);
-      if (!isFinite(s0.x) || !isFinite(s0.y)) continue;
-      var wgt = Math.max(0.01, s0.k * s0.k);
+      var s0v = samples[si];
+      // полностью повёрнутый вектор
+      var u = s0v.slice();
+      for (var q0 = 0; q0 < m; q0++) applyRotTo(u, pls[q0], cs[q0].c, cs[q0].s);
+      var p0 = projectPointFromRotated(u);
+      if (!isFinite(p0.x) || !isFinite(p0.y)) continue;
+      var wgt = Math.max(0.01, p0.k * p0.k);
       wsum += wgt;
+
+      var w = s0v.slice();
       for (var pi = 0; pi < m; pi++) {
-        var key = pls[pi].key;
-        state.angles[key] = baseAngles[key] + D;
-        var s1 = projectPoint(samples[si]);
-        state.angles[key] = baseAngles[key];
-        if (!isFinite(s1.x) || !isFinite(s1.y)) continue;
-        Vx[pi] += wgt * (s1.x - s0.x) / D;
-        Vy[pi] += wgt * (s1.y - s0.y) / D;
+        var pl = pls[pi];
+        for (var z = 0; z < MAXD; z++) du[z] = 0;
+        du[pl.i] = -w[pl.j];
+        du[pl.j] = w[pl.i];
+        // применяем повороты, которые идут ПОСЛЕ плоскости pi
+        for (var q = pi + 1; q < m; q++) applyRotTo(du, pls[q], cs[q].c, cs[q].s);
+        for (var z2 = 0; z2 < MAXD; z2++) u2[z2] = u[z2] + EPS * du[z2];
+        var p1 = projectPointFromRotated(u2);
+        if (isFinite(p1.x) && isFinite(p1.y)) {
+          Vx[pi] += wgt * (p1.x - p0.x) / EPS;
+          Vy[pi] += wgt * (p1.y - p0.y) / EPS;
+        }
+        // префикс для следующей плоскости
+        applyRotTo(w, pl, cs[pi].c, cs[pi].s);
       }
     }
-    // восстанавливаем углы (на случай раннего выхода)
-    for (var rbi = 0; rbi < m; rbi++) state.angles[pls[rbi].key] = baseAngles[pls[rbi].key];
-
     if (wsum <= 0) return false;
 
     var ux = dx / len, uy = dy / len;
     var sc = new Array(m), aw = new Array(m), totalW = 0, maxW = 0;
     for (var s = 0; s < m; s++) {
-      var v = (Vx[s] * ux + Vy[s] * uy) / wsum; // со знаком: px на градус вдоль направления мыши
+      var v = (Vx[s] * ux + Vy[s] * uy) / wsum; // со знаком: px на радиан вдоль направления мыши
       sc[s] = v;
       aw[s] = Math.abs(v);
       if (aw[s] > maxW) maxW = aw[s];
@@ -1120,12 +1186,12 @@
     var totalDeg = len * 0.35; // полный доворот, градусы
     for (var t = 0; t < m; t++) {
       if (aw[t] <= 0) continue;
-      var key2 = pls[t].key;
+      var key = pls[t].key;
       // знак отклика: куда сдвинулась видимая часть при увеличении угла.
       // Если отклик совпадает с направлением мыши — увеличиваем угол, иначе уменьшаем.
       var delta = totalDeg * (aw[t] / totalW) * (sc[t] > 0 ? 1 : -1);
-      state.angles[key2] = wrapDeg(baseAngles[key2] + delta);
-      syncAngleSlider(key2);
+      state.angles[key] = wrapDeg((state.angles[key] || 0) + delta);
+      syncAngleSlider(key);
     }
     return true;
   }
