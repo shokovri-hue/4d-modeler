@@ -65,6 +65,43 @@
   .hud-mode{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--cyan);font-weight:700}
   .hud-hint{font-size:11.5px;color:var(--muted)}
 
+  .quiz-layer{position:absolute;inset:0;z-index:5;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:16px 18px 18px}
+  .quiz-layer[hidden]{display:none}
+  .quiz-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+  .quiz-badge{pointer-events:auto;background:rgba(10,17,32,.82);border:1px solid var(--line2);border-radius:10px;padding:6px 12px;font-size:12px;color:#c9d6f0;backdrop-filter:blur(4px)}
+  .quiz-badge b{color:var(--cyan)}
+  .quiz-exit{pointer-events:auto;background:rgba(10,17,32,.82);border:1px solid var(--line);color:#c9d6f0;border-radius:8px;padding:5px 11px;font-size:12px}
+  .quiz-exit:hover{background:rgba(94,234,212,.1);border-color:var(--line2)}
+  .quiz-center{flex:1;display:flex;justify-content:flex-end;align-items:center;pointer-events:none}
+  .quiz-stats{pointer-events:auto;background:rgba(10,17,32,.86);border:1px solid var(--line2);border-radius:14px;padding:14px 16px;width:min(330px,92vw);backdrop-filter:blur(6px)}
+  .quiz-stats h2{margin:0 0 8px;font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--cyan);font-weight:700}
+  .quiz-stats .q-list{list-style:none;margin:0;padding:0;display:grid;gap:5px}
+  .quiz-stats .q-list li{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;color:#c9d6f0}
+  .quiz-stats .q-list li span:last-child{color:var(--muted);text-align:right}
+  .quiz-stats .q-note{margin:10px 0 0;font-size:11.5px;color:var(--muted)}
+  .quiz-bottom{display:flex;flex-direction:column;gap:10px;pointer-events:auto}
+  .quiz-card{background:rgba(10,17,32,.92);border:1px solid var(--line2);border-radius:14px;padding:14px 16px;max-width:760px;backdrop-filter:blur(6px)}
+  .quiz-q{font-size:16px;font-weight:650;margin:0 0 10px;line-height:1.35}
+  .quiz-opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .quiz-opt{text-align:left;background:var(--panel2);border:1px solid var(--line);color:#dbe4f7;border-radius:10px;padding:8px 11px;font-size:13px;transition:background .15s,border-color .15s}
+  .quiz-opt:hover{background:rgba(94,234,212,.08);border-color:rgba(94,234,212,.4)}
+  .quiz-opt.correct{background:rgba(74,222,128,.16);border-color:rgba(74,222,128,.7);color:#dcfce7}
+  .quiz-opt.wrong{background:rgba(248,113,113,.16);border-color:rgba(248,113,113,.7);color:#fee2e2}
+  .quiz-opt:disabled{cursor:default}
+  .quiz-feedback{margin:10px 0 0;font-size:13px;line-height:1.4;color:#c9d6f0;min-height:38px}
+  .quiz-feedback.ok{color:#86efac}
+  .quiz-feedback.bad{color:#fca5a5}
+  .quiz-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .quiz-btn{border:1px solid var(--line2);background:rgba(94,234,212,.12);color:var(--text);border-radius:9px;padding:7px 13px;font-size:13px}
+  .quiz-btn:hover{background:rgba(94,234,212,.2)}
+  .quiz-btn:disabled{opacity:.4;cursor:default}
+  .quiz-btn[hidden]{display:none}
+  .quiz-foot-note{font-size:11.5px;color:var(--muted)}
+  @media (max-width:700px){
+    .quiz-opts{grid-template-columns:1fr}
+    .quiz-stats{display:none}
+  }
+
   .field{margin-bottom:8px}
   .field>label{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-bottom:3px}
   .field input[type=text],.field input[type=number],.field select{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:5px 7px;font-size:12.5px}
@@ -112,6 +149,7 @@
     <h1 class="brand">4D <span>Modeler</span></h1>
     <span class="topnote">nD-редактор: 3D, 4D, 5D…26D в одной сцене — размерность задаётся при добавлении фигуры</span>
     <div class="spacer"></div>
+    <button type="button" class="tb" id="gameBtn" title="Проверить в игре: викторина по измерениям с подсказками-фигурами">Проверить в игре</button>
     <button type="button" class="tb" id="fitView" title="Показать всю сцену">Показать всё</button>
     <button type="button" class="tb" id="resetView" title="Сбросить вращение, масштаб и панораму">Сбросить вид</button>
     <button type="button" class="tb" id="exportPng" title="Снимок вьюпорта">PNG</button>
@@ -176,6 +214,32 @@
       <div class="hud-tl">
         <span class="hud-mode" id="hudMode">Пространство 4D</span>
         <span class="hud-hint" id="hudHint">ЛКМ — вращение (XW / YW) · ПКМ — панорама · колесо — масштаб</span>
+      </div>
+
+      <div class="quiz-layer" id="quizLayer" hidden aria-label="Режим игры: проверка измерений">
+        <div class="quiz-top">
+          <div class="quiz-badge" id="quizProgress">Вопрос 1 из 1</div>
+          <button type="button" class="quiz-exit" id="quizExit" title="Выйти из игры (Esc)">Выйти из игры</button>
+        </div>
+        <div class="quiz-center">
+          <div class="quiz-stats" id="quizStats">
+            <h2>Все измерения приложения</h2>
+            <ul class="q-list" id="quizStatsList"></ul>
+            <p class="q-note">Слева идёт подсказка-фигура: вращайте её мышью и рассматривайте. Верный ответ подсвечивается зелёным.</p>
+          </div>
+        </div>
+        <div class="quiz-bottom">
+          <div class="quiz-card">
+            <p class="quiz-q" id="quizQuestion">Вопрос</p>
+            <div class="quiz-opts" id="quizOpts"></div>
+            <p class="quiz-feedback" id="quizFeedback" role="status"></p>
+            <div class="quiz-foot">
+              <button type="button" class="quiz-btn" id="quizNext" disabled>Далее</button>
+              <button type="button" class="quiz-btn" id="quizRestart" hidden>Начать заново</button>
+              <span class="quiz-foot-note" id="quizScore">Баллов: 0</span>
+            </div>
+          </div>
+        </div>
       </div>
     </main>
 
@@ -933,6 +997,10 @@
   }
 
   function updateHint() {
+    if (typeof quiz !== 'undefined' && quiz && quiz.active) {
+      el.hudHint.textContent = 'Игра: вращайте фигуру мышью — это подсказка к вопросу';
+      return;
+    }
     var h = state.freeRotate
       ? 'ЛКМ — свободное вращение по направлению мыши · ПКМ — панорама · колесо — масштаб'
       : 'ЛКМ — вращение (' + state.dragH + ' / ' + state.dragV + ') · ПКМ — панорама · колесо — масштаб';
@@ -1651,6 +1719,11 @@
 
   // ---------- клавиатура ----------
   window.addEventListener('keydown', function (e) {
+    if (typeof quiz !== 'undefined' && quiz.active) {
+      if (e.key === 'Escape') { exitQuiz(); return; }
+      if (e.key === 'Enter' && typeof nextQuiz === 'function' && !document.getElementById('quizNext').disabled && !document.getElementById('quizNext').hidden) { nextQuiz(); return; }
+      return;
+    }
     var t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
     if (e.key === 'Delete' && state.selectedId !== null && !state.editMode) {
@@ -1685,13 +1758,308 @@
     if (needDraw) draw();
   }
 
+  // ---------- режим «Проверить в игре»: викторина по измерениям 3D–26D ----------
+  var quiz = {
+    active: false, index: 0, score: 0, answered: false,
+    savedScene: null, savedView: null,
+    questions: []
+  };
+
+  function shuffleArr(a) {
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  function buildQuestions() {
+    var qs = [];
+    function add(q, opts, answer, note, demo) {
+      var list = shuffleArr(opts.map(function (o) { return { t: o, ok: o === answer }; }));
+      qs.push({ q: q, options: list, note: note, demo: demo });
+    }
+
+    // 1. размерности: названия тел
+    add('Как называется 4-мерный аналог куба?',
+      ['Тессеракт', 'Симплекс', 'Ортоплекс', 'Октаэдр'], 'Тессеракт',
+      'Тессеракт — 4D-куб: 16 вершин, 32 ребра, 24 двумерные грани, 8 кубических ячеек.',
+      { dim: 4, obj: 'tesseract' });
+    add('Сколько вершин у симплекса (n-мерного «тетраэдра») в 5D?',
+      ['6', '5', '10', '32'], '6',
+      'У симплекса n+1 вершин: 5D → 6 вершин, это 5-ячейка.',
+      { dim: 5, obj: 'simplex' });
+    add('Сколько вершин у ортоплекса (n-мерного «октаэдра») в 6D?',
+      ['12 вершин (2n)', '6 вершин', '64 вершины', '7 вершин'], '12 вершин (2n)',
+      'У ортоплекса 2n вершин: в 6D — 12, по две на каждую из 6 осей.',
+      { dim: 6, obj: 'orthoplex' });
+    add('Сколько вершин у гиперкуба в 7D?',
+      ['128 вершин', '14 вершин', '49 вершин', '256 вершин'], '128 вершин',
+      'У гиперкуба 2^n вершин: в 7D — 128 (2⁷), рёбер — n·2^(n−1) = 448.',
+      { dim: 7, obj: 'hypercube' });
+    add('Сколько вершин у гиперкуба в 10D?',
+      ['1024 вершины', '100 вершин', '512 вершин', '20 вершин'], '1024 вершины',
+      '2¹⁰ = 1024 вершины; рёбер — 10·512 = 5120.',
+      { dim: 10, obj: 'hypercube' });
+    add('Сколько кубических ячеек (3D-граней) у тессеракта?',
+      ['8', '6', '16', '24'], '8',
+      'Тессеракт — 4D-куб: 8 кубических ячеек. Две из них в проекции выглядят вложенными кубами, остальные шесть — «усечённые пирамиды» между их гранями.',
+      { dim: 4, obj: 'tesseract' });
+    add('Сколько кубических граней у гиперкуба в 5D?',
+      ['10', '8', '32', '5'], '10',
+      'У 5D-гиперкуба 2·5 = 10 четырёхмерных граней-«ячеек», 40 кубических граней и 80 рёбер.',
+      { dim: 5, obj: 'hypercube' });
+    add('В какой размерности живёт 24-ячейка?',
+      ['4D', '3D', '5D', '6D'], '4D',
+      '24-ячейка — уникальный правильный многогранник именно четырёхмерного пространства: 24 вершины, 96 рёбер, 24 октаэдрические ячейки.',
+      { dim: 4, obj: 'cell24', preset: true });
+    add('Критическая размерность теории струн (в ней нет аномалий)?',
+      ['26D (26 = 2 + 24)', '10D', '11D', '4D'], '26D (26 = 2 + 24)',
+      'Бозонная теория струн живёт в 26 измерениях: 2 — пространство-время, 24 — свёрнутые дополнительные измерения. В суперструнах — 10D, в М-теории — 11D.',
+      { dim: 26, obj: 'simplex' });
+    add('В какой размерности сформулирована М-теория (объединяющая пять струнных теорий)?',
+      ['11D', '26D', '10D', '12D'], '11D',
+      'М-теория живёт в 11 измерениях: 10 пространственных + время. В приложении это 11D-симплекс или ортоплекс.',
+      { dim: 11, obj: 'orthoplex' });
+    add('Сколько измерений у суперструнной теории?',
+      ['10D', '11D', '26D', '4D'], '10D',
+      'Суперструны требуют 10 измерений (9 пространственных + время). Лишние измерения считаются компактными — «свёрнутыми».',
+      { dim: 10, obj: 'simplex' });
+    add('Что такое свёрнутое (компактное) измерение в теории струн?',
+      ['Дополнительное измерение в виде маленького кольца, в котором живут струны', 'Измерение, которое нельзя вращать', 'Седьмое измерение пространства-времени', 'Плоскость, где струны заканчиваются'], 'Дополнительное измерение в виде маленького кольца, в котором живут струны',
+      'Компактное измерение — крошечное кольцо: оно не «большое», как обычные оси, а замкнутое само на себя. В приложении «Свёрнутое измерение» — кольцо с намотанными замкнутыми струнами, уходящими в ось W.',
+      { dim: 4, obj: 'compact', preset: true });
+    add('Чем замкнутая струна отличается от открытой?',
+      ['У замкнутой концы соединены в кольцо (петлю)', 'Замкнутая струна не может колебаться', 'У замкнутой струны два конца', 'Они ничем не отличаются'], 'У замкнутой концы соединены в кольцо (петлю)',
+      'Открытая струна — отрезок с двумя свободными концами (стоячая волна), замкнутая — петля; её колебания замкнуты по кругу.',
+      { dim: 3, obj: 'closed', preset: true });
+    add('Сколько осей координат используется в 20D-пространстве приложения?',
+      ['20', '10', '26', '24'], '20',
+      'В 20D — 20 осей (X…P) и 190 плоскостей вращения; гиперкуб 20D — это 1 048 576 вершин, поэтому там доступны симплекс и ортоплекс.',
+      { dim: 20, obj: 'orthoplex' });
+    add('Сколько осей координат используется в 24D-пространстве приложения?',
+      ['24', '12', '26', '20'], '24',
+      'В 24D — 24 оси (X…T) и 276 плоскостей вращения. Это и «24» из критической размерности 26 = 2 + 24.',
+      { dim: 24, obj: 'simplex' });
+    add('Чем гиперкуб 9D отличается от гиперкуба 8D?',
+      ['У него 512 вершин вместо 256', 'У него столько же вершин', 'Он существует только в теории', 'Он двумерный'], 'У него 512 вершин вместо 256',
+      'Каждая новая размерность удваивает число вершин гиперкуба: 2⁸ = 256, 2⁹ = 512.',
+      { dim: 9, obj: 'hypercube' });
+
+    // 2. по фигуре на экране: «сколько осей?» — подсказка на холсте
+    var dimsForShow = [3, 5, 8, 4, 7, 11, 24, 26];
+    for (var i = 0; i < dimsForShow.length; i++) {
+      var d = dimsForShow[i];
+      var kind = (i % 3 === 0) ? 'orthoplex' : ((i % 3 === 1) ? 'hypercube' : 'simplex');
+      if (kind === 'hypercube' && d > 12) kind = 'orthoplex';
+      var nameOf = kind === 'hypercube' ? ('гиперкуба ' + d + 'D') : (kind === 'orthoplex' ? ('ортоплекса ' + d + 'D') : ('симплекса ' + d + 'D'));
+      var correct = d + 'D';
+      var optsD = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 20, 24, 26].filter(function (x) { return x !== d; });
+      var wrong = shuffleArr(optsD.slice()).slice(0, 3).map(function (x) { return x + 'D'; });
+      add('На экране подсказка — проекция ' + nameOf + '. В какой размерности она живёт?',
+        [correct].concat(wrong), correct,
+        'Проекция идёт с потерей измерений: ' + d + 'D → … → 3D → 2D. Факт: ' + nameOf.replace('D', '-мерного') + ' ' + (kind === 'hypercube' ? '2^' + d + ' = ' + Math.pow(2, d) : (kind === 'orthoplex' ? '2·' + d + ' = ' + (2 * d) : (d + 1))) + ' вершин.',
+        { dim: d, obj: kind });
+    }
+
+    return shuffleArr(qs).slice(0, 12);
+  }
+
+  function demoSaveScene() {
+    state.objects.forEach(function (o) { if (o.visible) { o.visible = false; } });
+    state.selectedId = null;
+    state.objects.push({
+      id: state.nextId++, name: 'Подсказка', dim: 4, verts: [], edges: [], faces: [],
+      wave: null, pos: zeros(), scale: 1, color: '#5eead4', visible: true
+    });
+  }
+
+  function makeDemoObject(demo) {
+    var geo, name, color;
+    if (demo.preset) {
+      if (demo.obj === 'cell24') { geo = make24Cell(); name = '24-ячейка'; color = '#f472b6'; }
+      else if (demo.obj === 'compact') { geo = makeCompactDim(); name = 'Свёрнутое измерение'; color = '#a3e635'; }
+      else { geo = makeClosedString(); name = 'Замкнутая струна'; color = '#38bdf8'; }
+    } else if (demo.obj === 'hypercube') { geo = makeHypercube(demo.dim); name = 'Гиперкуб ' + demo.dim + 'D'; color = '#5eead4'; }
+    else if (demo.obj === 'simplex') { geo = makeSimplex(demo.dim); name = 'Симплекс ' + demo.dim + 'D'; color = '#a78bfa'; }
+    else if (demo.obj === 'orthoplex') { geo = makeOrthoplex(demo.dim); name = 'Ортоплекс ' + demo.dim + 'D'; color = '#fbbf24'; }
+    else { geo = makeHypercube(4); name = 'Тессеракт'; color = '#5eead4'; }
+    return { id: state.nextId++, name: name, dim: Math.max(3, demo.dim), verts: geo.verts, edges: geo.edges, faces: geo.faces || [], wave: geo.wave || null,
+      pos: zeros(), scale: 1, color: color, visible: true, isDemo: true };
+  }
+
+  function setQuizScene(demo) {
+    // сохраняем сцену один раз при входе
+    state.objects = state.objects.filter(function (o) { return !o.isDemo; });
+    var obj = makeDemoObject(demo);
+    state.objects.push(obj);
+    state.selectedId = obj.id;
+    state.editMode = false;
+    state.selVertex = -1;
+    DIM = getD();
+    ROT_PLANES = planesFor(DIM);
+    Object.keys(state.angles).forEach(function (k) { state.angles[k] = 0; });
+    state.zoom = 1; state.panX = 0; state.panY = 0;
+    rebuildAngleRows();
+    syncSceneDim();
+    renderOutliner();
+    syncProps();
+    syncEditUi();
+    fitView();
+    // в игре карточка вопроса занимает низ экрана: чуть уменьшаем и поднимаем подсказку
+    if (quiz.active) {
+      state.zoom *= 0.78;
+      state.panY -= H * 0.06;
+      draw();
+    }
+  }
+
+  function renderQuizStats() {
+    var rows = [
+      ['3D', 'куб, тетраэдр, октаэдр, икосаэдр'],
+      ['4D', 'тессеракт, 5-, 16-, 24-ячейка'],
+      ['5D–12D', 'гиперкуб до 12D (2^n вершин)'],
+      ['13D–24D', 'симплекс (n+1), ортоплекс (2n)'],
+      ['26D', 'симплекс, ортоплекс, 26 осей'],
+      ['Струны', 'открытая, замкнутая, свёрнутое измерение']
+    ];
+    var ul = $('quizStatsList');
+    if (!ul) return;
+    ul.innerHTML = '';
+    rows.forEach(function (r) {
+      var li = document.createElement('li');
+      var a = document.createElement('span'); a.textContent = r[0];
+      var b = document.createElement('span'); b.textContent = r[1];
+      li.appendChild(a); li.appendChild(b);
+      ul.appendChild(li);
+    });
+  }
+
+  function renderQuestion() {
+    var q = quiz.questions[quiz.index];
+    $('quizProgress').textContent = 'Вопрос ' + (quiz.index + 1) + ' из ' + quiz.questions.length;
+    $('quizQuestion').textContent = q.q;
+    var opts = $('quizOpts');
+    opts.innerHTML = '';
+    q.options.forEach(function (o) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'quiz-opt';
+      b.textContent = o.t;
+      b.dataset.ok = o.ok ? '1' : '0';
+      b.addEventListener('click', function () { answerQuiz(b); });
+      opts.appendChild(b);
+    });
+    var fb = $('quizFeedback');
+    fb.textContent = '';
+    fb.className = 'quiz-feedback';
+    $('quizNext').disabled = true;
+    $('quizNext').hidden = false;
+    $('quizNext').textContent = quiz.index === quiz.questions.length - 1 ? 'Итоги' : 'Далее';
+    $('quizRestart').hidden = true;
+    $('quizScore').textContent = 'Баллов: ' + quiz.score + ' из ' + quiz.questions.length;
+    quiz.answered = false;
+    setQuizScene(q.demo);
+    draw();
+  }
+
+  function answerQuiz(btn) {
+    if (quiz.answered) return;
+    quiz.answered = true;
+    var q = quiz.questions[quiz.index];
+    var buttons = $('quizOpts').querySelectorAll('.quiz-opt');
+    var right = false;
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].disabled = true;
+      if (buttons[i].dataset.ok === '1') buttons[i].classList.add('correct');
+    }
+    right = btn.dataset.ok === '1';
+    if (!right) btn.classList.add('wrong');
+    if (right) quiz.score++;
+    var fb = $('quizFeedback');
+    fb.textContent = (right ? 'Верно! ' : 'Не угадали. Правильно: «' + q.options.filter(function (o) { return o.ok; })[0].t + '». ') + q.note;
+    fb.className = 'quiz-feedback ' + (right ? 'ok' : 'bad');
+    $('quizScore').textContent = 'Баллов: ' + quiz.score + ' из ' + quiz.questions.length;
+    $('quizNext').disabled = false;
+  }
+
+  function nextQuiz() {
+    if (quiz.index < quiz.questions.length - 1) {
+      quiz.index++;
+      renderQuestion();
+    } else {
+      showQuizResults();
+    }
+  }
+
+  function showQuizResults() {
+    $('quizProgress').textContent = 'Результат';
+    $('quizQuestion').textContent = 'Викторина пройдена: ' + quiz.score + ' из ' + quiz.questions.length + ' верных ответов.';
+    $('quizOpts').innerHTML = '';
+    $('quizFeedback').textContent = 'Так вы проверили все измерения приложения: 3D–12D (гиперкуб, симплекс, ортоплекс, 24-ячейка), 20D, 24D, 26D и струны (открытая, замкнутая, свёрнутое измерение). Нажмите «Начать заново», чтобы пройти ещё раз, или «Выйти из игры», чтобы вернуться в редактор.';
+    $('quizFeedback').className = 'quiz-feedback';
+    $('quizNext').hidden = true;
+    $('quizRestart').hidden = false;
+  }
+
+  function startQuiz() {
+    if (quiz.active) return;
+    quiz.active = true;
+    quiz.index = 0; quiz.score = 0; quiz.answered = false;
+    quiz.savedScene = sceneData();
+    quiz.savedView = { zoom: state.zoom, panX: state.panX, panY: state.panY };
+    // убираем обычные объекты из сцены и показываем сцену-подсказку
+    state.objects = [];
+    state.editMode = false;
+    state.selVertex = -1;
+    state.autoPlane = 'none';
+    state.showVerts = false;
+    state.showFaces = false;
+    state.showGrid = false;
+    state.showAxes = true;
+    quiz.questions = buildQuestions();
+    renderQuizStats();
+    $('quizLayer').hidden = false;
+    var hud = document.querySelector('.hud-tl');
+    if (hud) hud.style.display = 'none';
+    renderQuestion();
+  }
+
+  function exitQuiz() {
+    if (!quiz.active) return;
+    quiz.active = false;
+    $('quizLayer').hidden = true;
+    $('quizLayer').style.display = '';
+    $('quizRestart').hidden = true;
+    var hud = document.querySelector('.hud-tl');
+    if (hud) hud.style.display = '';
+    // возвращаем сцену и вид, которые были до игры
+    if (quiz.savedScene) {
+      loadScene(quiz.savedScene);
+    }
+    state.showFaces = false; state.showVerts = true; state.showGrid = true; state.showAxes = true;
+    el.showFaces.checked = false; el.showVerts.checked = true; el.showGrid.checked = true; el.showAxes.checked = true;
+    syncProps();
+    updateHint();
+    draw();
+  }
+
+  $('gameBtn').addEventListener('click', function () { if (quiz.active) exitQuiz(); else startQuiz(); });
+  $('quizExit').addEventListener('click', exitQuiz);
+  $('quizNext').addEventListener('click', nextQuiz);
+  $('quizRestart').addEventListener('click', function () {
+    quiz.index = 0; quiz.score = 0; quiz.answered = false;
+    quiz.questions = buildQuestions();
+    renderQuestion();
+  });
+
   // ---------- старт ----------
   resizeCanvas();
   var first = makeHypercube(4);
   state.objects.push({
     id: state.nextId++, name: 'Тессеракт', dim: 4,
     verts: first.verts, edges: first.edges, faces: first.faces,
-    pos: zeros(), scale: 1, color: '#5eead4', visible: true
+    wave: null, pos: zeros(), scale: 1, color: '#5eead4', visible: true
   });
   state.selectedId = state.objects[0].id;
   DIM = getD();
@@ -1702,7 +2070,7 @@
   syncEditUi();
   fitView();
   // небольшой публичный хук для отладки/автотестов (не влияет на работу приложения)
-  window.__modeler = { state: state, draw: draw };
+  window.__modeler = { state: state, draw: draw, quiz: quiz, startQuiz: startQuiz, exitQuiz: exitQuiz };
   requestAnimationFrame(frame);
 })();
 </script>

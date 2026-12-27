@@ -1,7 +1,7 @@
 {
   "name": "4d-modeler",
   "productName": "4D Modeler",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Редактор nD-геометрии (3D–12D): гиперкубы, симплексы, ортоплексы, тессеракт, 24-ячейка",
   "main": "main.js",
   "author": "shokovri-hue",
