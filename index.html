@@ -233,7 +233,7 @@
       <canvas id="view" aria-label="nD-вьюпорт: проекция сцены"></canvas>
       <div class="hud-tl">
         <span class="hud-mode" id="hudMode">Пространство 4D</span>
-        <span class="hud-hint" id="hudHint">ЛКМ — вращение (XW / YW) · ПКМ — панорама · колесо — масштаб</span>
+        <span class="hud-hint" id="hudHint">ЛКМ — вращение (XW / YW) · ПКМ — панорама · СКМ по фигуре — двигать · колесо — масштаб</span>
       </div>
 
       <div class="trainer-modal" id="trainerModal" hidden role="dialog" aria-modal="true" aria-label="Тренажёр 4D-зрения: страница тренажёра">
@@ -328,7 +328,7 @@
 
       <section class="block">
         <div class="sec-title">Подсказки</div>
-        <p class="muted">ЛКМ по вьюпорту — вращение: в режиме «Свободное вращение мышью (авто)» плоскости вращения подбираются по направлению движения мыши (тяните вбок, вверх, по диагонали — фигура следует за мышью). Снимите галочку, чтобы назначить плоскости для «вбок» и «вверх» вручную. ПКМ — панорама, колесо — масштаб. В режиме редактирования клик по вершине выбирает её. Delete удаляет выбранный объект, Esc выходит из редактирования. Для 8D+ проекция строится последовательно: nD→(n−1)D→…→3D→2D.</p>
+        <p class="muted">ЛКМ по вьюпорту — вращение: в режиме «Свободное вращение мышью (авто)» плоскости вращения подбираются по направлению движения мыши (тяните вбок, вверх, по диагонали — фигура следует за мышью). Снимите галочку, чтобы назначить плоскости для «вбок» и «вверх» вручную. СКМ по фигуре — передвигать фигуру в плоскости экрана: она следует за курсором, меняются её координаты позиции (X, Y). СКМ по пустому месту и ПКМ — панорама, колесо — масштаб. В режиме редактирования клик по вершине выбирает её. Delete удаляет выбранный объект, Esc выходит из редактирования. Для 8D+ проекция строится последовательно: nD→(n−1)D→…→3D→2D.</p>
       </section>
     </aside>
   </div>
@@ -1032,8 +1032,8 @@
       return;
     }
     var h = state.freeRotate
-      ? 'ЛКМ — свободное вращение по направлению мыши · ПКМ — панорама · колесо — масштаб'
-      : 'ЛКМ — вращение (' + state.dragH + ' / ' + state.dragV + ') · ПКМ — панорама · колесо — масштаб';
+      ? 'ЛКМ — свободное вращение по направлению мыши · ПКМ — панорама · СКМ по фигуре — двигать · колесо — масштаб'
+      : 'ЛКМ — вращение (' + state.dragH + ' / ' + state.dragV + ') · ПКМ — панорама · СКМ по фигуре — двигать · колесо — масштаб';
     if (state.editMode) h += ' · клик по вершине — выбрать';
     el.hudHint.textContent = h;
   }
@@ -1424,9 +1424,170 @@
     syncAngleSlider(state.dragV);
   }
 
+  // cos/sin всех плоскостей на текущий момент (для точечной проекции вне кадра)
+  function currentRotCS() {
+    var cs = new Array(ROT_PLANES.length);
+    for (var i = 0; i < ROT_PLANES.length; i++) {
+      var a = (state.angles[ROT_PLANES[i].key] || 0) * Math.PI / 180;
+      cs[i] = { c: Math.cos(a), s: Math.sin(a) };
+    }
+    return cs;
+  }
+
+  function segDist(px, py, ax, ay, bx, by) {
+    var vx = bx - ax, vy = by - ay;
+    var l2 = vx * vx + vy * vy;
+    var t = l2 > 0 ? ((px - ax) * vx + (py - ay) * vy) / l2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
+  }
+
+  // какая видимая фигура под курсором (для перетаскивания СКМ):
+  // сначала ищем попадание в ребро/вершину, затем — в габарит проекции (выбираем самую компактную)
+  function pickObjectAt(clientX, clientY) {
+    if (!W || !H) return null;
+    var r = canvas.getBoundingClientRect();
+    var mx = clientX - r.left, my = clientY - r.top;
+    var rotCS = currentRotCS();
+    var EDGE_TOL = 12, BOX_PAD = 8;
+    var best = null;
+    for (var oi = 0; oi < state.objects.length; oi++) {
+      var obj = state.objects[oi];
+      if (!obj.visible || !obj.verts.length) continue;
+      var n = obj.verts.length;
+      var step = Math.max(1, Math.ceil(n / 600));
+      var pts = new Array(n);
+      var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      var depth = 0, dcnt = 0;
+      for (var vi = 0; vi < n; vi += step) {
+        var p = projectPointCS(worldVertex(obj, obj.verts[vi]), rotCS);
+        pts[vi] = p;
+        if (!isFinite(p.x) || !isFinite(p.y)) continue;
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+        depth += p.k; dcnt++;
+      }
+      if (!dcnt) continue;
+      if (mx < minX - EDGE_TOL || mx > maxX + EDGE_TOL || my < minY - EDGE_TOL || my > maxY + EDGE_TOL) continue;
+      var at = function (idx) {
+        if (pts[idx] === undefined) pts[idx] = projectPointCS(worldVertex(obj, obj.verts[idx]), rotCS);
+        return pts[idx];
+      };
+      var dmin = Infinity;
+      for (var vi2 = 0; vi2 < n; vi2 += step) {
+        var pp = pts[vi2];
+        if (!pp || !isFinite(pp.x) || !isFinite(pp.y)) continue;
+        var dv = Math.hypot(pp.x - mx, pp.y - my);
+        if (dv < dmin) dmin = dv;
+      }
+      for (var ei = 0; ei < obj.edges.length; ei++) {
+        var ed = obj.edges[ei];
+        var A = at(ed[0]), B = at(ed[1]);
+        if (!A || !B || !isFinite(A.x) || !isFinite(A.y) || !isFinite(B.x) || !isFinite(B.y)) continue;
+        if ((A.x < mx - EDGE_TOL && B.x < mx - EDGE_TOL) || (A.x > mx + EDGE_TOL && B.x > mx + EDGE_TOL) ||
+            (A.y < my - EDGE_TOL && B.y < my - EDGE_TOL) || (A.y > my + EDGE_TOL && B.y > my + EDGE_TOL)) continue;
+        var de = segDist(mx, my, A.x, A.y, B.x, B.y);
+        if (de < dmin) dmin = de;
+      }
+      var edgeHit = dmin <= EDGE_TOL;
+      var boxHit = mx >= minX - BOX_PAD && mx <= maxX + BOX_PAD && my >= minY - BOX_PAD && my <= maxY + BOX_PAD;
+      if (!edgeHit && !boxHit) continue;
+      var area = Math.max(1, (maxX - minX) * (maxY - minY));
+      var cand = { obj: obj, edgeHit: edgeHit, d: dmin, area: area, k: depth / dcnt };
+      if (!best) { best = cand; continue; }
+      if (cand.edgeHit !== best.edgeHit) {
+        if (cand.edgeHit) best = cand;
+      } else if (cand.edgeHit) {
+        if (cand.d < best.d - 0.5 || (Math.abs(cand.d - best.d) <= 0.5 && cand.k > best.k)) best = cand;
+      } else if (cand.area < best.area - 1 || (Math.abs(cand.area - best.area) <= 1 && cand.k > best.k)) {
+        best = cand;
+      }
+    }
+    return best ? best.obj : null;
+  }
+
+  // средняя точка проекции вершин объекта (по выборке) — по ней ведём фигуру за мышью
+  function objectScreenCenter(obj, rotCS) {
+    var vs = obj.verts;
+    if (!vs.length) return null;
+    var step = Math.max(1, Math.ceil(vs.length / 48));
+    var sx = 0, sy = 0, cnt = 0;
+    for (var i = 0; i < vs.length; i += step) {
+      var p = projectPointCS(worldVertex(obj, vs[i]), rotCS);
+      if (isFinite(p.x) && isFinite(p.y)) { sx += p.x; sy += p.y; cnt++; }
+    }
+    return cnt ? { x: sx / cnt, y: sy / cnt } : null;
+  }
+
+  // Сдвигаем фигуру на (dx, dy) пикселей экрана: подбираем приращения pos[0] и pos[1],
+  // решая локальную систему через численную производную проекции (учитывает повороты и перспективу).
+  function moveObjectByScreen(obj, dx, dy) {
+    if (!obj || (!dx && !dy)) return;
+    var rotCS = currentRotCS();
+    var rx = dx, ry = dy;
+    for (var pass = 0; pass < 2; pass++) {
+      var c0 = objectScreenCenter(obj, rotCS);
+      if (!c0) return;
+      var eps = 0.05;
+      obj.pos[0] += eps;
+      var cX = objectScreenCenter(obj, rotCS);
+      obj.pos[0] -= eps;
+      obj.pos[1] += eps;
+      var cY = objectScreenCenter(obj, rotCS);
+      obj.pos[1] -= eps;
+      if (!cX || !cY) return;
+      var ax = (cX.x - c0.x) / eps, ay = (cX.y - c0.y) / eps;
+      var bx = (cY.x - c0.x) / eps, by = (cY.y - c0.y) / eps;
+      var det = ax * by - bx * ay;
+      var d0, d1;
+      if (Math.abs(det) > 1e-9) {
+        d0 = (rx * by - bx * ry) / det;
+        d1 = (ax * ry - rx * ay) / det;
+      } else {
+        // вырожденный случай: простое смещение по осям X/Y
+        var sc = Math.max(1e-6, SC);
+        d0 = rx / sc;
+        d1 = -ry / sc;
+      }
+      if (!isFinite(d0) || !isFinite(d1)) return;
+      obj.pos[0] += d0;
+      obj.pos[1] += d1;
+      var c1 = objectScreenCenter(obj, rotCS);
+      if (!c1) return;
+      rx -= (c1.x - c0.x);
+      ry -= (c1.y - c0.y);
+      if (Math.hypot(rx, ry) < 0.15) break;
+    }
+  }
+
+  // обновляем поля «Позиция» в свойствах во время перетаскивания
+  function syncPosFields(obj) {
+    if (!obj || obj.id !== state.selectedId) return;
+    var lim = Math.min(MAXD, Math.max(DIM, 2));
+    for (var i = 0; i < lim; i++) {
+      var inp = document.getElementById('pos' + i);
+      if (inp) inp.value = fmt(obj.pos[i]);
+    }
+  }
+
   canvas.addEventListener('pointerdown', function (e) {
-    if (e.button !== 0 && e.button !== 2) return;
-    drag = { mode: e.button === 2 ? 'pan' : 'rot', button: e.button, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false };
+    if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
+    var mode = 'rot';
+    var target = null;
+    if (e.button === 2) {
+      mode = 'pan';
+    } else if (e.button === 1) {
+      target = pickObjectAt(e.clientX, e.clientY);
+      if (target) {
+        mode = 'move';
+        if (state.selectedId !== target.id) selectObject(target.id);
+      } else {
+        mode = 'pan'; // СКМ по пустому месту — панорама, как ПКМ
+      }
+    }
+    drag = { mode: mode, button: e.button, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false, obj: target };
     try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
     e.preventDefault();
   });
@@ -1442,6 +1603,10 @@
     } else if (drag.mode === 'pan') {
       state.panX += dx; state.panY += dy;
       draw();
+    } else if (drag.mode === 'move' && drag.obj) {
+      moveObjectByScreen(drag.obj, dx, dy);
+      draw();
+      syncPosFields(drag.obj);
     }
   });
 
@@ -1450,6 +1615,7 @@
     var d = drag;
     drag = null;
     try { canvas.releasePointerCapture(e.pointerId); } catch (err) {}
+    if (d.mode === 'move' && d.moved && d.obj && d.obj.id === state.selectedId) syncProps();
     if (d.mode === 'rot' && !d.moved && state.editMode) {
       var idx = pickVertex(e.clientX, e.clientY);
       if (idx >= 0) {
@@ -1462,6 +1628,9 @@
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', function () { drag = null; });
   canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  // не даём средней кнопке запускать автоскролл браузера/Electron
+  canvas.addEventListener('mousedown', function (e) { if (e.button === 1) e.preventDefault(); });
+  canvas.addEventListener('auxclick', function (e) { if (e.button === 1) e.preventDefault(); });
   canvas.addEventListener('wheel', function (e) {
     e.preventDefault();
     state.zoom = clamp(state.zoom * Math.exp(-e.deltaY * 0.0012), 0.02, 12);
@@ -2172,7 +2341,7 @@
   syncEditUi();
   fitView();
   // небольшой публичный хук для отладки/автотестов (не влияет на работу приложения)
-  window.__modeler = { state: state, draw: draw, quiz: quiz, startQuiz: startQuiz, exitQuiz: exitQuiz, trainer: { open: openTrainer, close: closeTrainer, isOpen: trainerModalOpen } };
+  window.__modeler = { state: state, draw: draw, quiz: quiz, startQuiz: startQuiz, exitQuiz: exitQuiz, pickObjectAt: pickObjectAt, moveObjectByScreen: moveObjectByScreen, screenCenter: function (obj) { return objectScreenCenter(obj, currentRotCS()); }, trainer: { open: openTrainer, close: closeTrainer, isOpen: trainerModalOpen } };
   requestAnimationFrame(frame);
 })();
 </script>
