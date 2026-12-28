@@ -102,6 +102,37 @@
     .quiz-stats{display:none}
   }
 
+  /* --- раздел «Тренажёр» --- */
+  .trainer-layer{position:absolute;inset:0;z-index:6;pointer-events:none;display:flex;flex-direction:column}
+  .trainer-layer[hidden]{display:none}
+  .trainer-top{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px 8px;pointer-events:none}
+  .trainer-head{pointer-events:auto;background:rgba(10,17,32,.88);border:1px solid var(--line2);border-radius:10px;padding:6px 13px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--cyan);font-weight:700}
+  .trainer-scroll{pointer-events:auto;flex:1;overflow-y:auto;padding:0 14px 16px;display:flex;flex-direction:column;gap:12px;align-items:flex-end}
+  .trainer-card{background:rgba(10,17,32,.9);border:1px solid var(--line2);border-radius:14px;padding:13px 15px;width:min(380px,94vw);backdrop-filter:blur(6px)}
+  .trainer-title{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:6px}
+  .trainer-sub{font-size:12px;color:var(--muted);margin:0 0 8px;line-height:1.4}
+  .ladder{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:10px}
+  .ladder .dim{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:7px 6px 8px;display:flex;flex-direction:column;gap:4px;min-width:0}
+  .ladder .dim svg{width:100%;height:40px;display:block}
+  .ladder .dim b{font-size:10.5px;line-height:1.2}
+  .ladder .dim span{color:var(--muted);font-size:9.5px;line-height:1.3}
+  .trainer-card .steps{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:11.5px;color:#c9d6f0;counter-reset:ts}
+  .trainer-card .steps li{counter-increment:ts;position:relative;padding-left:22px;line-height:1.4}
+  .trainer-card .steps li::before{content:counter(ts);position:absolute;left:0;top:1px;width:16px;height:16px;border-radius:5px;background:rgba(94,234,212,.12);color:var(--cyan);font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center}
+  .trainer-card .steps b{color:var(--text);font-weight:600}
+  .trainer-card .swatch{display:inline-block;width:8px;height:8px;border-radius:2px;vertical-align:baseline;margin-right:3px}
+  .cell-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+  .cell-btn{text-align:left;background:var(--panel2);border:1px solid var(--line);color:#c9d6f0;border-radius:8px;padding:6px 8px;font-size:11.5px;line-height:1.25;transition:background .15s,border-color .15s,color .15s}
+  .cell-btn:hover{background:rgba(196,181,253,.1);border-color:rgba(196,181,253,.5);color:var(--text)}
+  .cell-btn[aria-pressed="true"]{background:rgba(196,181,253,.18);border-color:rgba(196,181,253,.7);color:#ede9fe}
+  .cell-info{margin:8px 0 0;font-size:11.5px;color:var(--muted);line-height:1.4;min-height:32px}
+  .cell-info b{color:var(--text)}
+
+  @media (max-width:700px){
+    .tabs-wrap{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+    .tabs-wrap button{width:auto}
+  }
+
   .field{margin-bottom:8px}
   .field>label{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-bottom:3px}
   .field input[type=text],.field input[type=number],.field select{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:5px 7px;font-size:12.5px}
@@ -150,6 +181,7 @@
     <span class="topnote">nD-редактор: 3D, 4D, 5D…26D в одной сцене — размерность задаётся при добавлении фигуры</span>
     <div class="spacer"></div>
     <button type="button" class="tb" id="gameBtn" title="Проверить в игре: викторина по измерениям с подсказками-фигурами">Проверить в игре</button>
+    <button type="button" class="tb" id="trainerBtn" title="Тренажёр: лестница размерностей, 8 ячеек тессеракта и план тренировки">Тренажёр</button>
     <button type="button" class="tb" id="fitView" title="Показать всю сцену">Показать всё</button>
     <button type="button" class="tb" id="resetView" title="Сбросить вращение, масштаб и панораму">Сбросить вид</button>
     <button type="button" class="tb" id="exportPng" title="Снимок вьюпорта">PNG</button>
@@ -214,6 +246,32 @@
       <div class="hud-tl">
         <span class="hud-mode" id="hudMode">Пространство 4D</span>
         <span class="hud-hint" id="hudHint">ЛКМ — вращение (XW / YW) · ПКМ — панорама · колесо — масштаб</span>
+      </div>
+
+      <div class="trainer-layer" id="trainerLayer" hidden aria-label="Тренажёр: лестница размерностей и ячейки тессеракта">
+        <div class="trainer-top">
+          <div class="trainer-head">Тренажёр</div>
+          <button type="button" class="quiz-exit" id="trainerClose" title="Закрыть тренажёр (Esc)">Закрыть</button>
+        </div>
+        <div class="trainer-scroll">
+          <section class="trainer-card">
+            <div class="trainer-title">Лестница размерностей</div>
+            <p class="trainer-sub">Каждый новый размер — это «сдвиг копии» предыдущего объекта и соединение углов.</p>
+            <div class="ladder" id="trainerLadder"></div>
+          </section>
+
+          <section class="trainer-card">
+            <div class="trainer-title">Ячейки тессеракта — 8 кубических граней</div>
+            <p class="trainer-sub">Две ячейки выглядят как вложенные кубы, шесть остальных — как «усечённые пирамиды» между их гранями.</p>
+            <div class="cell-grid" id="trainerCells"></div>
+            <p class="cell-info" id="trainerCellInfo" role="status">Выберите ячейку — она будет подсвечена на проекции.</p>
+          </section>
+
+          <section class="trainer-card">
+            <div class="trainer-title">План тренировки: 10 минут в день</div>
+            <ol class="steps" id="trainerSteps"></ol>
+          </section>
+        </div>
       </div>
 
       <div class="quiz-layer" id="quizLayer" hidden aria-label="Режим игры: проверка измерений">
@@ -853,6 +911,14 @@
     }
     ctx.shadowBlur = 0;
     ctx.setLineDash([]);
+
+    // подсветка выбранной ячейки в тренажёре (поверх рёбер)
+    if (typeof trainer !== 'undefined' && trainer.active && trainer.showCell) {
+      var to = selectedObject();
+      if (to && to.dim === 4 && to.verts.length === 16) {
+        highlightTrainerCell(to, TRAINER_CELLS[trainer.cellIdx]);
+      }
+    }
 
     // вершины
     if (state.showVerts || state.editMode) {
@@ -1724,6 +1790,10 @@
       if (e.key === 'Enter' && typeof nextQuiz === 'function' && !document.getElementById('quizNext').disabled && !document.getElementById('quizNext').hidden) { nextQuiz(); return; }
       return;
     }
+    if (typeof trainer !== 'undefined' && trainer.active) {
+      if (e.key === 'Escape') { closeTrainer(); return; }
+      return;
+    }
     var t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
     if (e.key === 'Delete' && state.selectedId !== null && !state.editMode) {
@@ -2004,6 +2074,7 @@
 
   function startQuiz() {
     if (quiz.active) return;
+    if (typeof trainer !== 'undefined' && trainer.active) closeTrainer();
     quiz.active = true;
     quiz.index = 0; quiz.score = 0; quiz.answered = false;
     quiz.savedScene = sceneData();
@@ -2051,6 +2122,253 @@
     quiz.index = 0; quiz.score = 0; quiz.answered = false;
     quiz.questions = buildQuestions();
     renderQuestion();
+  });
+
+  // ---------- раздел «Тренажёр»: лестница размерностей, 8 ячеек тессеракта, план ----------
+  var trainer = { active: false, cellIdx: 0, showCell: false, savedScene: null, savedView: null, savedFlags: null };
+
+  var LADDER = [
+    { name: '0D · точка', desc: 'Нет ни одного направления.', svg: '<circle cx="50" cy="32" r="4" fill="#5eead4"/>' },
+    { name: '1D · отрезок', desc: 'Одно направление: длина.', svg: '<line x1="16" y1="32" x2="84" y2="32" stroke="#5eead4" stroke-width="2"/><circle cx="16" cy="32" r="3" fill="#5eead4"/><circle cx="84" cy="32" r="3" fill="#5eead4"/>' },
+    { name: '2D · квадрат', desc: 'Два направления: длина и ширина.', svg: '<rect x="24" y="10" width="52" height="44" fill="none" stroke="#5eead4" stroke-width="2"/>' },
+    { name: '3D · куб', desc: 'Три направления: наш мир. Третье — янтарные рёбра.', svg: '<rect x="38" y="12" width="34" height="32" fill="none" stroke="#5eead4" stroke-opacity=".5" stroke-width="1.8"/><g stroke="#fbbf24" stroke-width="1.8"><line x1="38" y1="12" x2="22" y2="24"/><line x1="72" y1="12" x2="56" y2="24"/><line x1="38" y1="44" x2="22" y2="56"/><line x1="72" y1="44" x2="56" y2="56"/></g><rect x="22" y="24" width="34" height="32" fill="none" stroke="#5eead4" stroke-width="2"/>' },
+    { name: '4D · тессеракт', desc: 'Четвёртое направление W: два куба, соединённые рёбрами.', svg: '<rect x="18" y="16" width="34" height="34" fill="none" stroke="#5eead4" stroke-width="1.8"/><rect x="10" y="8" width="50" height="50" fill="none" stroke="#5eead4" stroke-opacity=".55" stroke-width="1.8"/><g stroke="#fbbf24" stroke-width="1.6"><line x1="10" y1="8" x2="18" y2="16"/><line x1="60" y1="8" x2="52" y2="16"/><line x1="10" y1="58" x2="18" y2="50"/><line x1="60" y1="58" x2="52" y2="50"/></g>' }
+  ];
+
+  var TRAINER_STEPS = [
+    '<b>Начните с куба.</b> Добавьте «Куб» и вращайте в плоскостях XZ/YZ — янтарные рёбра дают глубину, которой на плоском экране нет.',
+    '<b>Перейдите к тессеракту.</b> Включите «Тессеракт · 4D» и покажите «Усиленную» перспективу: вложенные кубы станут заметно меньше — это классический вид.',
+    '<b>Найдите 8 ячеек.</b> Нажмите на ячейку в списке — она подсветится на проекции. Две выглядят как вложенные кубы, шесть — как «усeчённые пирамиды».',
+    '<b>Меняйте плоскости.</b> Повороты XW, YW, ZW — «в четвёртое измерение»: внешний и внутренний кубы меняются местами. Если снять галочку «Свободное вращение», плоскости задаются вручную.',
+    '<b>Замедлите и ведите вершину.</b> Поставьте маленькую скорость автовращения и ведите взглядом одну вершину — научитесь заранее предсказывать её путь.',
+    '<b>Усложняйте.</b> Добавьте 5-ячейку, 16-ячейку, 24-ячейку, а затем гиперфигуры 7D–26D и струны; режим «Проверить в игре» поможет проверить себя.'
+  ];
+
+  // 8 ячеек тессеракта: W=±1 — вложенные кубы, X/Y/Z=±1 — «усeчённые пирамиды»
+  function trainerCells() {
+    var names = ['X', 'Y', 'Z', 'W'];
+    var order = [3, 0, 1, 2];
+    var cells = [];
+    for (var oi = 0; oi < order.length; oi++) {
+      var axis = order[oi];
+      for (var s = 0; s < 2; s++) {
+        var sign = s ? 1 : -1;
+        var isCube = axis === 3;
+        var label = names[axis] + ' = ' + (sign < 0 ? '−1' : '+1');
+        cells.push({
+          axis: axis, sign: sign,
+          short: isCube ? (sign < 0 ? 'куб W = −1' : 'куб W = +1') : (names[axis] + ' = ' + (sign < 0 ? '−1' : '+1')),
+          title: isCube
+            ? (sign < 0 ? 'Внутренний куб (W = −1)' : 'Внешний куб (W = +1)')
+            : ('«Усечённая пирамида» (' + label + ')'),
+          note: isCube
+            ? 'Грань тессеракта при ' + label + ': куб, который в проекции выглядит ' + (sign < 0 ? 'меньше и «глубже».' : 'больше и «ближе».')
+            : 'Грань тессеракта при ' + label + ': два квадрата — на внешнем и внутреннем кубах, соединённые рёбрами.'
+        });
+      }
+    }
+    return cells;
+  }
+  var TRAINER_CELLS = trainerCells();
+
+  function renderTrainerUi() {
+    var lad = $('trainerLadder');
+    if (lad) {
+      lad.innerHTML = '';
+      LADDER.forEach(function (it) {
+        var d = document.createElement('div');
+        d.className = 'dim';
+        var sv = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        sv.setAttribute('viewBox', '0 0 100 64');
+        sv.setAttribute('aria-hidden', 'true');
+        sv.innerHTML = it.svg;
+        var b = document.createElement('b'); b.textContent = it.name;
+        var sp = document.createElement('span'); sp.textContent = it.desc;
+        d.appendChild(sv); d.appendChild(b); d.appendChild(sp);
+        lad.appendChild(d);
+      });
+    }
+    var grid = $('trainerCells');
+    if (grid) {
+      grid.innerHTML = '';
+      TRAINER_CELLS.forEach(function (c, i) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'cell-btn';
+        b.dataset.cell = String(i);
+        b.textContent = c.short;
+        b.setAttribute('aria-pressed', 'false');
+        b.setAttribute('aria-label', 'Ячейка ' + (i + 1) + ': ' + c.title);
+        grid.appendChild(b);
+      });
+    }
+    var st = $('trainerSteps');
+    if (st) {
+      st.innerHTML = '';
+      TRAINER_STEPS.forEach(function (h) {
+        var li = document.createElement('li');
+        li.innerHTML = h;
+        st.appendChild(li);
+      });
+    }
+  }
+
+  function trainerCellActive() {
+    return trainer.active && trainer.showCell && trainer.selectedObj && trainer.selectedObj.dim === 4 && trainer.selectedObj.verts.length === 16;
+  }
+
+  function updateTrainerCellInfo() {
+    var elInfo = $('trainerCellInfo');
+    if (!elInfo) return;
+    if (!trainer.showCell) {
+      elInfo.textContent = 'Выберите ячейку — она будет подсвечена на проекции тессеракта.';
+      elInfo.style.color = '';
+      return;
+    }
+    var c = TRAINER_CELLS[trainer.cellIdx];
+    elInfo.innerHTML = '<b>' + c.title + '.</b> ' + c.note;
+    elInfo.style.color = '';
+  }
+
+  function highlightTrainerCell(obj, cell) {
+    var verts = obj.verts, edges = obj.edges, faces = obj.faces || [];
+    var rotCS = new Array(ROT_PLANES.length);
+    for (var rci = 0; rci < ROT_PLANES.length; rci++) {
+      var ra = (state.angles[ROT_PLANES[rci].key] || 0) * Math.PI / 180;
+      rotCS[rci] = { c: Math.cos(ra), s: Math.sin(ra) };
+    }
+    var inCell = verts.map(function (v) { return Math.abs(v[cell.axis] - cell.sign) < 0.5; });
+    var world = verts.map(function (v) { return projectPointCS(worldVertex(obj, v), rotCS); });
+    var pad = 400;
+    function ok(p) { return p && isFinite(p.x) && isFinite(p.y) && p.x > -pad && p.y > -pad && p.x < W + pad && p.y < H + pad; }
+    var cw = 'rgba(196,181,253,0.95)';
+    // рёбра выбранной ячейки
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = cw;
+    ctx.lineWidth = 2.8;
+    ctx.shadowColor = 'rgba(196,181,253,0.75)';
+    ctx.shadowBlur = 9;
+    for (var i = 0; i < edges.length; i++) {
+      var a = edges[i][0], b = edges[i][1];
+      if (!(inCell[a] && inCell[b])) continue;
+      var A = world[a], B = world[b];
+      if (!ok(A) || !ok(B)) continue;
+      ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
+    }
+    // вершины ячейки
+    ctx.shadowBlur = 0;
+    for (var j = 0; j < verts.length; j++) {
+      if (!inCell[j] || !ok(world[j])) continue;
+      ctx.beginPath();
+      ctx.arc(world[j].x, world[j].y, 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = '#ede9fe';
+      ctx.fill();
+    }
+    // полупрозрачные грани ячейки
+    for (var f = 0; f < faces.length; f++) {
+      var face = faces[f];
+      var allIn = true, xy = [];
+      for (var fi = 0; fi < face.length; fi++) {
+        if (!inCell[face[fi]]) { allIn = false; break; }
+        if (!ok(world[face[fi]])) { allIn = false; break; }
+        xy.push(world[face[fi]]);
+      }
+      if (!allIn || xy.length < 3) continue;
+      var mx = 0, my = 0;
+      for (var q = 0; q < xy.length; q++) { mx += xy[q].x; my += xy[q].y; }
+      mx /= xy.length; my /= xy.length;
+      xy.sort(function (p1, p2) { return Math.atan2(p1.y - my, p1.x - mx) - Math.atan2(p2.y - my, p2.x - mx); });
+      ctx.beginPath();
+      ctx.moveTo(xy[0].x, xy[0].y);
+      for (var q2 = 1; q2 < xy.length; q2++) ctx.lineTo(xy[q2].x, xy[q2].y);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(196,181,253,0.16)';
+      ctx.fill();
+    }
+  }
+
+  function startTrainer() {
+    if (trainer.active) return;
+    if (quiz.active) exitQuiz();
+    trainer.active = true;
+    trainer.savedScene = sceneData();
+    trainer.savedView = { zoom: state.zoom, panX: state.panX, panY: state.panY };
+    // готовим чистую сцену-тренажёр: тессеракт в «усиленной» перспективе
+    state.objects = [];
+    state.editMode = false;
+    state.selVertex = -1;
+    state.autoPlane = 'none';
+    state.showVerts = false;
+    state.showFaces = false;
+    state.showGrid = false;
+    state.showAxes = true;
+    state.perspective = 'strong';
+    el.projMode.value = 'strong';
+    var geo = makeHypercube(4);
+    var obj = {
+      id: state.nextId++, name: 'Тессеракт', dim: 4,
+      verts: geo.verts, edges: geo.edges, faces: geo.faces || [],
+      wave: null, pos: zeros(), scale: 1, color: '#5eead4', visible: true
+    };
+    state.objects.push(obj);
+    state.selectedId = obj.id;
+    state.angles = {};
+    state.zoom = 1; state.panX = 0; state.panY = 0;
+    ROT_PLANES = planesFor(4);
+    rebuildAngleRows();
+    syncSceneDim();
+    renderOutliner();
+    syncProps();
+    syncEditUi();
+    fitView();
+    // в тренажёре карточки занимают правую часть холста — сдвигаем фигуру левее и чуть уменьшаем
+    state.zoom *= 0.82; state.panX -= W * 0.14; state.panY = 0;
+    var hud = document.querySelector('.hud-tl');
+    if (hud) hud.style.display = 'none';
+    var tl = $('trainerLayer');
+    if (tl) tl.hidden = false;
+    renderTrainerUi();
+    updateTrainerCellInfo();
+    draw();
+  }
+
+  function closeTrainer() {
+    if (!trainer.active) return;
+    trainer.active = false;
+    trainer.showCell = false;
+    var tl = $('trainerLayer');
+    if (tl) tl.hidden = true;
+    var hud = document.querySelector('.hud-tl');
+    if (hud) hud.style.display = '';
+    if (trainer.savedScene) loadScene(trainer.savedScene);
+    state.showFaces = false; state.showVerts = true; state.showGrid = true; state.showAxes = true;
+    el.showFaces.checked = false; el.showVerts.checked = true; el.showGrid.checked = true; el.showAxes.checked = true;
+    syncProps();
+    updateHint();
+    draw();
+  }
+
+  function selectTrainerCell(idx) {
+    trainer.cellIdx = idx;
+    trainer.showCell = true;
+    trainer.selectedObj = selectedObject();
+    var grid = $('trainerCells');
+    if (grid) {
+      var btns = grid.querySelectorAll('.cell-btn');
+      for (var i = 0; i < btns.length; i++) btns[i].setAttribute('aria-pressed', String(Number(btns[i].dataset.cell) === idx));
+    }
+    updateTrainerCellInfo();
+    draw();
+  }
+
+  $('trainerBtn').addEventListener('click', function () {
+    if (trainer.active) closeTrainer(); else startTrainer();
+  });
+  $('trainerClose').addEventListener('click', closeTrainer);
+  $('trainerCells').addEventListener('click', function (e) {
+    var b = e.target.closest('.cell-btn');
+    if (!b) return;
+    selectTrainerCell(Number(b.dataset.cell));
   });
 
   // ---------- старт ----------
